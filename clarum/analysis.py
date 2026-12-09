@@ -152,6 +152,7 @@ def _candidates(wf: Workflow) -> dict[str, list]:
     per_name: dict[str, set] = {}
     loose_numbers: set = set()
     date_consts: set[dt.date] = set()
+    input_ids = {i.id for i in wf.inputs}
     texts: list[str] = [d.expression for d in wf.derived]
     texts += [w for d in wf.decisions for r in d.rules for w in r.when]
     for t in texts:
@@ -166,10 +167,13 @@ def _candidates(wf: Workflow) -> dict[str, list]:
                 except ValueError:
                     pass
                 continue
-            if name is None:
-                if isinstance(value, (int, float)):
+            # a threshold on a computed value (expression, derived value, other decision) cannot be
+            # set directly: it becomes a candidate for every numeric and date input it may come from
+            if name is None or name not in input_ids:
+                if isinstance(value, (int, float)) and not isinstance(value, bool):
                     loose_numbers.add(value)
-                continue
+                if name is None:
+                    continue
             per_name.setdefault(name, set()).add(value)
 
     base = dt.date(2025, 1, 15)

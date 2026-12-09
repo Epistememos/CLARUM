@@ -79,3 +79,10 @@ def test_model_text_cannot_inject_code():
     m = compiler.load(compiler.compile_workflow(wf))
     assert "os" not in vars(m)
     compile(compiler.compile_tests(wf, "m"), "t", "exec")
+
+
+def test_threshold_on_derived_date_value_is_covered():
+    # days_late is computed from two dates; "days_late > 30" must still be exercised
+    issues, stats = analysis.analyze(expense_workflow())
+    assert stats["fired"]["reject_late"] > 0
+    assert not any(i.code == "never_fires" for i in issues), [i.message for i in issues]

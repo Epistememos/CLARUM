@@ -7,12 +7,30 @@ CLARUM turns an expert's knowledge of one workflow into:
 3. deterministic Python code, compiled from the rulebook without any LLM,
 4. a regression test suite validated by the expert.
 
+## Why I built this
+
+During my internship at Expedia I kept wondering how companies where mistakes are expensive (finance,
+compliance, travel operations) can rely on AI at all. LLMs are nondeterministic: ask the same question twice and
+you can get two different answers. That's fine for a draft email. It isn't fine for an audit or a compliance
+check, where the same case has to get the same answer every time, and where "good enough" means "wrong
+sometimes".
+
+Then I came across Poetic, which is working on exactly this problem. That made me curious, so I decided to build
+my own proof of concept and experiment with it to see where the hard parts really are.
+
+The idea CLARUM tests is simple: **use the LLM where it is good, and keep it out of where it is not.** The LLM
+is good at talking with an expert, spotting ambiguity, asking the right follow-up question and suggesting what
+was forgotten. It is not trusted to make the final decision. Everything the interview produces is pinned down
+in a formal rulebook, checked by code, tested, and compiled into plain deterministic code. The same input
+always gives the same output, every decision can be traced back to a rule, and every rule can be traced back to
+what the expert actually said. When no rule applies, the code escalates to a human instead of guessing.
+
 ## Run it
 
 ```powershell
 python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
-$env:ANTHROPIC_API_KEY = "sk-ant-..."      # or: ant auth login
+copy .env.example .env                    # then paste your API key into .env
 .venv\Scripts\streamlit run app.py
 .venv\Scripts\python -m pytest            # 15 offline tests, no API calls
 ```

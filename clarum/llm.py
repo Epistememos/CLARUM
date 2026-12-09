@@ -8,7 +8,7 @@ import time
 import anthropic
 from pydantic import BaseModel, Field
 
-from .config import FALLBACK_MODELS, PRICES, WEB_SEARCH_PRICE, Settings
+from .config import FALLBACK_MODELS, PRICES, ROOT, WEB_SEARCH_PRICE, Settings
 
 
 class BudgetExceeded(RuntimeError):
@@ -54,6 +54,22 @@ def _cost(model: str, usage) -> tuple[float, int]:
     return cost, searches
 
 
+def project_api_key() -> str | None:
+    """ANTHROPIC_API_KEY from the project's .env file, if present.
+
+    Takes precedence over the environment so CLARUM can use its own key
+    without changing machine-wide settings.
+    """
+    env = ROOT / ".env"
+    if not env.exists():
+        return None
+    for line in env.read_text(encoding="utf-8").splitlines():
+        name, _, value = line.partition("=")
+        if name.strip() == "ANTHROPIC_API_KEY" and value.strip():
+            return value.strip().strip('"').strip("'")
+    return None
+
+
 def extract_json(text: str) -> dict:
     """Parse JSON from a model reply (plain JSON or a ```json block)."""
     text = text.strip()
@@ -74,7 +90,8 @@ class LLM:
     def __init__(self, settings: Settings, ledger: Ledger):
         self.settings = settings
         self.ledger = ledger
-        self.client = anthropic.Anthropic()
+        key = project_api_key()
+        self.client = anthropic.Anthropic(api_key=key) if key else anthropic.Anthropic()
 
     def call(
         self,

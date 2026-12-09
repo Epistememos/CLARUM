@@ -8,7 +8,7 @@ POLICY_TEXT = {
     "first": "Rules are checked in order; the first one that applies wins. If none applies, the case is escalated.",
     "collect": "Every rule that applies adds its result to a list (the list may be empty).",
 }
-MARK = {"confirmed": "", "stated": "", "inferred": " ⚠ *(to confirm)*", "suggested": " 💡 *(suggested)*"}
+MARK = {"confirmed": "", "stated": "", "inferred": " *(to confirm)*", "suggested": " *(suggested)*"}
 
 
 def _cond(when: list[str]) -> str:

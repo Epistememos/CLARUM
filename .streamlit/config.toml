@@ -1,0 +1,56 @@
+[server]
+address = "localhost"
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"
+
+# Palette: background kept as Streamlit's dark default, dark greys (no pure black),
+# white, and one light rose accent.
+# Fonts: Anthropic Sans / Anthropic Serif when installed locally (proprietary, not bundled),
+# otherwise the closest open fonts (Inter, Source Serif 4) loaded from Google Fonts.
+[theme]
+base = "dark"
+backgroundColor = "#0E1117"
+secondaryBackgroundColor = "#1A1D24"
+textColor = "#FFFFFF"
+primaryColor = "#E8A1AC"
+linkColor = "#E8A1AC"
+borderColor = "#FFFFFF"
+showWidgetBorder = true
+codeTextColor = "#FFFFFF"
+codeBackgroundColor = "#1A1D24"
+dataframeBorderColor = "#FFFFFF"
+dataframeHeaderBackgroundColor = "#1A1D24"
+dataframeHeaderTextColor = "#FFFFFF"
+font = "Anthropic Sans, Inter:https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&display=swap, sans-serif"
+headingFont = "Anthropic Serif, Source Serif 4:https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,wght@0,400;1,400&display=swap, serif"
+codeFont = "Anthropic Mono, monospace"
+redColor = "#E8A1AC"
+orangeColor = "#FFFFFF"
+yellowColor = "#FFFFFF"
+blueColor = "#FFFFFF"
+greenColor = "#FFFFFF"
+violetColor = "#FFFFFF"
+grayColor = "#FFFFFF"
+redBackgroundColor = "#1A1D24"
+orangeBackgroundColor = "#1A1D24"
+yellowBackgroundColor = "#1A1D24"
+blueBackgroundColor = "#1A1D24"
+greenBackgroundColor = "#1A1D24"
+violetBackgroundColor = "#1A1D24"
+grayBackgroundColor = "#1A1D24"
+redTextColor = "#E8A1AC"
+orangeTextColor = "#FFFFFF"
+yellowTextColor = "#FFFFFF"
+blueTextColor = "#FFFFFF"
+greenTextColor = "#FFFFFF"
+violetTextColor = "#FFFFFF"
+grayTextColor = "#FFFFFF"
+chartCategoricalColors = ["#E8A1AC", "#FFFFFF"]
+
+[theme.sidebar]
+backgroundColor = "#14171D"
+secondaryBackgroundColor = "#1A1D24"
