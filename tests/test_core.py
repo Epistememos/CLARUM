@@ -1,0 +1,81 @@
+import pytest
+
+from clarum import analysis, compiler
+from clarum import expr as X
+from clarum.ir import Rule, Source
+
+from sample_workflow import expense_workflow
+
+
+def test_expr_whitelist():
+    assert X.names("amount > 50 and not has_receipt") == {"amount", "has_receipt"}
+    assert X.to_python("amount > 50.5") == "V('amount') > Decimal('50.5')"
+    for bad in ["__import__('os')", "amount.real", "x[0]", "open('f')", "lambda: 1", "x is 3"]:
+        with pytest.raises(X.ExprError):
+            X.parse(bad)
+
+
+def test_compiled_workflow_runs():
+    m = compiler.load(compiler.compile_workflow(expense_workflow()))
+    base = {"amount": "120.00", "has_receipt": "yes", "category": "travel", "expense_date": "2025-01-01", "submission_date": "2025-01-10"}
+    assert m.run(base)["outcome"] == "approve"
+    assert m.run({**base, "has_receipt": "no"})["outcome"] == "reject"
+    assert m.run({**base, "submission_date": "2025-03-01"})["outcome"] == "reject"
+    r = m.run({**base, "category": "entertainment", "amount": "250"})
+    assert r["outcome"] == "flag" and "flag_entertainment" in r["reason"]
+    bad = m.run({**base, "category": "gifts"})
+    assert bad["outcome"] == "INVALID_INPUT"
+    assert m.run({**base, "amount": None})["status"] == "invalid_input"
+
+
+def test_compilation_is_deterministic():
+    assert compiler.compile_workflow(expense_workflow()) == compiler.compile_workflow(expense_workflow())
+
+
+def test_clean_workflow_has_no_blocking_issues():
+    issues, stats = analysis.analyze(expense_workflow())
+    assert analysis.blocking(issues) == [], [i.message for i in issues]
+    assert stats["samples"] > 0
+
+
+def test_gap_detected():
+    wf = expense_workflow()
+    # remove the catch-all rules: now some cases have no answer
+    wf.decisions[1].rules = [r for r in wf.decisions[1].rules if r.id != "approve_rest"]
+    codes = {i.code for i in analysis.blocking(analysis.analyze(wf)[0])}
+    assert "gap" in codes
+
+
+def test_overlap_detected():
+    wf = expense_workflow()
+    wf.decisions[1].hit_policy = "unique"
+    issues = analysis.blocking(analysis.analyze(wf)[0])
+    assert any(i.code == "overlap" for i in issues)
+
+
+def test_unconfirmed_and_undefined_names_block():
+    wf = expense_workflow()
+    wf.decisions[1].rules.insert(0, Rule(id="vip", when=["is_vip"], output="approve", certainty="inferred", source=Source()))
+    codes = {i.code for i in analysis.blocking(analysis.analyze(wf)[0])}
+    assert {"undefined_name", "unconfirmed"} <= codes
+
+
+def test_missing_optional_data_escalates():
+    wf = expense_workflow()
+    wf.inputs[1].required = False  # has_receipt optional
+    m = compiler.load(compiler.compile_workflow(wf))
+    r = m.run({"amount": "120", "category": "travel", "expense_date": "2025-01-01", "submission_date": "2025-01-02"})
+    # a missing optional value must never be silently read as "false"
+    assert r["outcome"] == "ESCALATE" and r["status"] == "missing_data"
+
+
+def test_model_text_cannot_inject_code():
+    wf = expense_workflow()
+    wf.meta.name = 'x"""\nimport os\n"""'
+    wf.meta.purpose = 'p\\ """ q'
+    wf.decisions[0].question = "q\nraise SystemExit"
+    wf.decisions[0].rules[0].explanation = "e\nraise SystemExit"
+    wf.inputs[0].description = "d\nraise SystemExit"
+    m = compiler.load(compiler.compile_workflow(wf))
+    assert "os" not in vars(m)
+    compile(compiler.compile_tests(wf, "m"), "t", "exec")

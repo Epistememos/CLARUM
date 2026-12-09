@@ -1,0 +1,51 @@
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Literal
+
+from pydantic import BaseModel
+
+ROOT = Path(__file__).resolve().parent.parent
+DATA_DIR = ROOT / "data"
+SESSIONS_DIR = DATA_DIR / "sessions"
+OUTPUTS_DIR = DATA_DIR / "outputs"
+
+# USD per million tokens: input, output, cache write (5 min), cache read
+PRICES: dict[str, tuple[float, float, float, float]] = {
+    "claude-opus-5-5": (4.00, 20.00, 5.00, 0.20),
+    "claude-sonnet-5-5": (2.00, 10.00, 2.50, 0.10),
+    "claude-haiku-5-5": (0.10, 0.50, 0.125, 0.01),
+    "claude-opus-4-8": (5.00, 25.00, 6.25, 0.50),
+    "claude-sonnet-5": (2.00, 10.00, 2.50, 0.20),
+}
+WEB_SEARCH_PRICE = 0.01  # USD per search
+# Models that accept server-side refusal fallbacks ("default" routing)
+FALLBACK_MODELS = {"claude-opus-5-5", "claude-sonnet-5-5"}
+
+DOMAINS = {
+    "compliance": (
+        "Compliance workflows: policy checks, controls testing, approvals, KYC/AML-style screening, "
+        "expense and procurement controls. Typical best practices: segregation of duties, approval "
+        "thresholds and delegation of authority, documented evidence for every decision, audit trail, "
+        "retention periods, conflict-of-interest checks, escalation paths, periodic review of rules."
+    ),
+    "operations": (
+        "Operational workflows: order handling, incident triage, inventory, supplier management, "
+        "quality checks, SLA management. Typical best practices: clear ownership per step, SLAs and "
+        "timeouts, exception queues, idempotent handling of duplicates, data validation at intake, "
+        "escalation paths, monitoring of volumes and error rates."
+    ),
+}
+
+
+class Settings(BaseModel):
+    user_mode: Literal["non_technical", "technical"] = "non_technical"
+    domain: Literal["compliance", "operations"] = "compliance"
+    model: str = "claude-opus-5-5"
+    tester_model: str = "claude-opus-5-5"
+    effort: Literal["low", "medium", "high"] = "low"
+    budget_usd: float = 1.00
+    mask_pii: bool = True
+    use_fallbacks: bool = True
+    web_search: bool = True
+    max_suggestions: int = 5

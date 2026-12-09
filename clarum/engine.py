@@ -1,0 +1,475 @@
+"""Interview session: phases, LLM turns, and code-enforced guardrails on every change.
+
+Phases:
+  intake -> clarify -> best_practices -> testing -> test_review -> complete
+Any new expert message after "complete" reopens the workflow (clarify) and bumps the version.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import uuid
+from typing import Literal
+
+from pydantic import BaseModel, Field, ValidationError
+
+from . import analysis, guard, prompts
+from . import expr as X
+from .config import Settings
+from .ir import MODEL_CLASSES, Element, Meta, Rejection, Workflow
+from .llm import LLM, Ledger
+
+Phase = Literal["intake", "clarify", "best_practices", "testing", "test_review", "complete"]
+
+
+class Message(BaseModel):
+    role: Literal["expert", "clarum", "system"]
+    text: str
+    turn: int = 0
+
+
+class Question(BaseModel):
+    text: str
+    why: str = ""
+    options: list[str] = Field(default_factory=list)
+    targets: list[str] = Field(default_factory=list)
+    kind: Literal["interview", "suggestion", "test_review"] = "interview"
+    ref: str = ""
+
+
+class ChangeLog(BaseModel):
+    turn: int
+    version: int
+    op: str
+    kind: str
+    id: str
+    reason: str = ""
+    by: str = "llm"
+    before: dict | None = None
+    after: dict | None = None
+
+
+class Suggestion(BaseModel):
+    title: str
+    rationale: str = ""
+    url: str = ""
+    question: str = ""
+    changes: list[dict] = Field(default_factory=list)
+    status: Literal["pending", "accepted", "rejected", "modified"] = "pending"
+
+
+class TestRun(BaseModel):
+    round: int
+    cases: list[dict] = Field(default_factory=list)
+    summary: str = ""
+
+
+class Session(BaseModel):
+    id: str = Field(default_factory=lambda: uuid.uuid4().hex[:10])
+    created: str = Field(default_factory=lambda: dt.datetime.now().isoformat(timespec="seconds"))
+    title: str = "New workflow"
+    settings: Settings = Field(default_factory=Settings)
+    phase: Phase = "intake"
+    turn: int = 0
+    workflow: Workflow = Field(default_factory=Workflow)
+    transcript: list[Message] = Field(default_factory=list)
+    question: Question | None = None
+    changelog: list[ChangeLog] = Field(default_factory=list)
+    ledger: Ledger = Field(default_factory=Ledger)
+    suggestions: list[Suggestion] = Field(default_factory=list)
+    suggestion_index: int = 0
+    test_runs: list[TestRun] = Field(default_factory=list)
+    review_queue: list[str] = Field(default_factory=list)
+    issues: list[dict] = Field(default_factory=list)
+    stats: dict = Field(default_factory=dict)
+    last_errors: list[str] = Field(default_factory=list)
+
+    def say(self, text: str, role: str = "clarum") -> None:
+        if text.strip():
+            self.transcript.append(Message(role=role, text=text.strip(), turn=self.turn))
+
+
+# ---------------------------------------------------------------------------------------
+# helpers
+
+def expert_corpus(s: Session) -> str:
+    return "\n".join(m.text for m in s.transcript if m.role == "expert")
+
+
+def latest_expert(s: Session) -> str:
+    for m in reversed(s.transcript):
+        if m.role == "expert":
+            return m.text
+    return ""
+
+
+def refresh_analysis(s: Session) -> None:
+    issues, stats = analysis.analyze(s.workflow)
+    s.issues = [i.to_dict() for i in issues]
+    s.stats = stats
+
+
+def blocking_issues(s: Session) -> list[dict]:
+    return [i for i in s.issues if i["severity"] == "blocking"]
+
+
+def _model_json(wf: Workflow) -> str:
+    return wf.model_dump_json(exclude={"tests"}, exclude_defaults=False)
+
+
+def _dialogue(s: Session, n: int = 12) -> str:
+    lines = []
+    for m in s.transcript[-n:]:
+        who = {"expert": "EXPERT", "clarum": "CLARUM", "system": "SYSTEM"}[m.role]
+        lines.append(f"[turn {m.turn}] {who}: {m.text}")
+    return "\n".join(lines)
+
+
+def _content(e: Element) -> dict:
+    """Element content without traceability metadata (to detect real changes).
+
+    A decision's rules are excluded: each rule is checked on its own.
+    """
+    return e.model_dump(exclude={"certainty", "source", "derived_from", "rules"})
+
+
+def _find_rule(wf: Workflow, rule_id: str):
+    for d in wf.decisions:
+        for r in d.rules:
+            if r.id == rule_id:
+                return d, r
+    return None, None
+
+
+# ---------------------------------------------------------------------------------------
+# applying changes with guardrails
+
+def _enforce_certainty(s: Session, e: Element, old: Element | None, targets: set[str], parent: str | None, mode: str) -> str | None:
+    """Fix up certainty/source of one element. Returns an error to reject the change, or None."""
+    corpus, latest = expert_corpus(s), latest_expert(s)
+    targeted = e.id in targets or (parent is not None and parent in targets)
+    if e.source.turn is None:
+        e.source.turn = s.turn
+
+    if mode == "accept_suggestion":  # the expert explicitly accepted this best practice
+        e.certainty = "confirmed"
+        e.source.origin = "best_practice"
+        return None
+
+    if old is not None and _content(old) == _content(e):
+        # unchanged content: keep the old traceability unless legitimately upgraded
+        upgraded = (e.certainty == "confirmed" and targeted) or (
+            e.certainty == "stated" and old.certainty == "inferred" and guard.quote_found(e.source.quote, corpus))
+        if not upgraded:
+            e.certainty, e.source = old.certainty, old.source
+        e.derived_from = sorted(set(e.derived_from) | set(old.derived_from))
+        return None
+
+    if old is not None and old.certainty in ("confirmed", "stated"):
+        fresh = e.source.origin == "expert" and guard.quote_found(e.source.quote, latest)
+        if not (targeted or fresh):
+            return (f"'{e.id}' is {old.certainty} by the expert; you cannot change it unless the expert just asked "
+                    f"for the change. Ask the expert first (put '{e.id}' in question.targets).")
+
+    if e.certainty == "confirmed" and not targeted:
+        e.certainty = "stated"
+    if e.certainty == "stated" and not (e.source.origin == "expert" and guard.quote_found(e.source.quote, corpus)):
+        e.certainty = "inferred"
+        e.source.origin = "llm_inference"
+    if e.certainty == "suggested" and e.source.origin != "best_practice":
+        e.certainty = "inferred"
+    return None
+
+
+def apply_changes(s: Session, changes: list[dict], targets: set[str], by: str = "llm", mode: str = "normal") -> tuple[int, list[str]]:
+    wf = s.workflow
+    applied, errors = 0, []
+    for ch in changes:
+        op, kind, cid, reason = ch.get("op"), ch.get("kind"), ch.get("id", ""), ch.get("reason", "")
+        try:
+            data = json.loads(ch.get("data_json") or "{}")
+        except json.JSONDecodeError as e:
+            errors.append(f"{kind} {cid}: data_json is not valid JSON ({e})")
+            continue
+
+        if kind == "meta":
+            if op != "upsert":
+                errors.append("meta cannot be deleted")
+                continue
+            before = wf.meta.model_dump()
+            try:
+                wf.meta = Meta(**{**before, **{k: v for k, v in data.items() if k in Meta.model_fields}})
+            except ValidationError as e:
+                errors.append(f"meta: {e.errors()[0]['msg']}")
+                continue
+            s.changelog.append(ChangeLog(turn=s.turn, version=wf.version + 1, op=op, kind=kind, id="workflow", reason=reason, by=by, before=before, after=wf.meta.model_dump()))
+            applied += 1
+            continue
+
+        if kind not in MODEL_CLASSES:
+            errors.append(f"unknown kind '{kind}'")
+            continue
+        coll = wf.collection(kind)
+        idx = next((i for i, e in enumerate(coll) if e.id == cid), None)
+        old = coll[idx] if idx is not None else None
+
+        if op == "delete":
+            if old is None:
+                continue
+            if old.certainty in ("confirmed", "stated") and cid not in targets and mode != "accept_suggestion":
+                errors.append(f"cannot delete {old.certainty} element '{cid}' without asking the expert (put it in question.targets)")
+                continue
+            coll.pop(idx)
+            s.changelog.append(ChangeLog(turn=s.turn, version=wf.version + 1, op=op, kind=kind, id=cid, reason=reason, by=by, before=old.model_dump()))
+            applied += 1
+            continue
+
+        data["id"] = cid
+        try:
+            new = MODEL_CLASSES[kind](**data)
+        except ValidationError as e:
+            err = e.errors()[0]
+            errors.append(f"{kind} {cid}: field {'.'.join(map(str, err['loc']))}: {err['msg']}")
+            continue
+
+        # expression syntax is checked before anything is accepted
+        exprs = [new.expression] if kind == "derived" else [w for r in getattr(new, "rules", []) for w in r.when]
+        bad = []
+        for t in exprs:
+            try:
+                X.parse(t)
+            except X.ExprError as err:
+                bad.append(str(err))
+        if bad:
+            errors.append(f"{kind} {cid}: " + "; ".join(bad))
+            continue
+
+        err = _enforce_certainty(s, new, old, targets, None, mode)
+        if kind == "decision" and err is None:
+            old_rules = {r.id: r for r in (old.rules if old is not None else [])}
+            for r in new.rules:
+                prev = old_rules.get(r.id)
+                if prev is None:
+                    _, prev = _find_rule(wf, r.id)
+                err = err or _enforce_certainty(s, r, prev, targets, cid, mode)
+            removed = [rid for rid, r in old_rules.items() if rid not in {r.id for r in new.rules}
+                       and r.certainty in ("confirmed", "stated") and rid not in targets and cid not in targets]
+            if removed and mode != "accept_suggestion":
+                err = err or f"decision {cid}: cannot remove stated/confirmed rules {removed} without asking the expert"
+        if err:
+            errors.append(err)
+            continue
+
+        if idx is None:
+            coll.append(new)
+        else:
+            coll[idx] = new
+        s.changelog.append(ChangeLog(turn=s.turn, version=wf.version + 1, op=op, kind=kind, id=cid, reason=reason, by=by,
+                                     before=old.model_dump() if old else None, after=new.model_dump()))
+        applied += 1
+
+    if applied:
+        wf.version += 1
+    return applied, errors
+
+
+# ---------------------------------------------------------------------------------------
+# interviewer turns
+
+def _interviewer_user(s: Session, expert_text: str, note: str = "") -> str:
+    issues = blocking_issues(s)[:10]
+    warn = [i for i in s.issues if i["severity"] == "warning"][:5]
+
+    def fmt(i):
+        ex = f" | example case: {json.dumps(i['example'])}" if i.get("example") else ""
+        return f"- [{i['code']}] {i['message']} (ids: {', '.join(i['element_ids'])}){ex}"
+
+    parts = [
+        f"<phase>{s.phase}</phase>\n<turn>{s.turn}</turn>",
+        f"<workflow_model>\n{_model_json(s.workflow)}\n</workflow_model>",
+        "<checklist>\nBLOCKING ({}):\n{}\nWARNINGS:\n{}\n</checklist>".format(
+            len(blocking_issues(s)), "\n".join(map(fmt, issues)) or "none", "\n".join(map(fmt, warn)) or "none"),
+    ]
+    if s.workflow.rejected:
+        parts.append("<rejected_by_expert>\n" + "\n".join(f"- {r.summary}: {r.reason}" for r in s.workflow.rejected) + "\n</rejected_by_expert>")
+    parts.append(f"<recent_dialogue>\n{_dialogue(s)}\n</recent_dialogue>")
+    if s.last_errors:
+        parts.append("<rejected_changes_from_your_last_turn>\n" + "\n".join(s.last_errors) + "\n</rejected_changes_from_your_last_turn>")
+    if s.question:
+        parts.append(f"<question_just_answered targets=\"{','.join(s.question.targets)}\">\n{s.question.text}\n</question_just_answered>")
+    if note:
+        parts.append(f"<note_from_system>\n{note}\n</note_from_system>")
+    parts.append(guard.wrap_expert(expert_text) if expert_text else "<expert_message/>")
+    return "\n\n".join(parts)
+
+
+def _llm(s: Session) -> LLM:
+    return LLM(s.settings, s.ledger)
+
+
+def interviewer_turn(s: Session, expert_text: str, note: str = "") -> None:
+    llm = _llm(s)
+    system = prompts.interviewer_system(s.settings.user_mode, s.settings.domain)
+    targets = set(s.question.targets) if s.question else set()
+    out = llm.call(purpose="interview", system=system, user=_interviewer_user(s, expert_text, note), schema=prompts.TURN_SCHEMA)
+    _, errors = apply_changes(s, out.get("changes", []), targets)
+
+    if errors:  # one repair attempt: the model sees exactly why its changes were refused
+        refresh_analysis(s)
+        s.last_errors = errors
+        repair_note = ("Some of your changes were rejected (see rejected_changes_from_your_last_turn). Re-send corrected "
+                       "versions of ONLY those changes, keep message_to_expert empty, and re-send your question.")
+        out2 = llm.call(purpose="repair", system=system, user=_interviewer_user(s, expert_text, repair_note), schema=prompts.TURN_SCHEMA)
+        _, errors = apply_changes(s, out2.get("changes", []), targets)
+        if out2.get("question", {}).get("text"):
+            out["question"], out["phase_signal"] = out2["question"], out2.get("phase_signal", "continue")
+    s.last_errors = errors
+
+    refresh_analysis(s)
+    s.say(out.get("message_to_expert", ""))
+    q = out.get("question") or {}
+    if q.get("text"):
+        s.question = Question(text=q["text"], why=q.get("why", ""), options=q.get("options", []), targets=q.get("targets", []))
+        s.say(q["text"])
+    else:
+        s.question = None
+
+    if s.phase in ("intake", "clarify"):
+        s.phase = "clarify"
+        if not blocking_issues(s) and (out.get("phase_signal") == "core_complete" or s.question is None):
+            s.question = None
+            s.phase = "best_practices"
+            s.say("The core rulebook is complete: no gaps, overlaps or unconfirmed rules remain. "
+                  "Next step: I can look for general best practices you did not mention (web search).", "system")
+
+
+def handle_expert_message(s: Session, text: str) -> None:
+    """Main entry point for anything the expert types or clicks."""
+    if s.settings.mask_pii:
+        text = guard.mask_pii(text)
+    s.turn += 1
+    if s.title == "New workflow" and s.phase == "intake":
+        s.title = text.strip().split("\n")[0][:60]
+    s.transcript.append(Message(role="expert", text=text, turn=s.turn))
+
+    if s.phase == "complete":
+        s.phase = "clarify"
+        s.say("Reopening the workflow: the next approved version will replace the current one.", "system")
+
+    from .testing import _ask_next_review, answer_review
+
+    q = s.question
+    if q and q.kind == "suggestion":
+        _answer_suggestion(s, text)
+    elif q and q.kind == "test_review":
+        answer_review(s, text)
+    else:
+        interviewer_turn(s, text)
+        # a clarification inside a queue is answered: resume the queue
+        if s.question is None and s.phase == "best_practices" and s.suggestions:
+            if s.suggestion_index < len(s.suggestions):
+                _ask_suggestion(s)
+            else:
+                _after_suggestions(s)
+        elif s.question is None and s.phase == "test_review":
+            _ask_next_review(s)
+
+
+# ---------------------------------------------------------------------------------------
+# best practices
+
+def start_best_practices(s: Session) -> None:
+    llm = _llm(s)
+    rejected = "\n".join(f"- {r.summary}" for r in s.workflow.rejected) or "none"
+    user = f"<workflow_model>\n{_model_json(s.workflow)}\n</workflow_model>\n<rejected_by_expert>\n{rejected}\n</rejected_by_expert>"
+    out = llm.call(purpose="best_practices", system=prompts.best_practice_system(s.settings.domain, s.settings.max_suggestions),
+                   user=user, web_search=s.settings.web_search)
+    s.suggestions = []
+    for sg in out.get("suggestions", [])[: s.settings.max_suggestions]:
+        try:
+            s.suggestions.append(Suggestion(**{k: sg.get(k, "") for k in ("title", "rationale", "url", "question")}, changes=sg.get("changes", [])))
+        except ValidationError:
+            continue
+    s.suggestion_index = 0
+    if not s.suggestions:
+        s.say("I found no relevant best practice missing from your workflow.", "system")
+        _after_suggestions(s)
+        return
+    s.say(f"I found {len(s.suggestions)} practice(s) you did not mention. I will ask about each one; nothing is added unless you accept it.", "system")
+    _ask_suggestion(s)
+
+
+def _ask_suggestion(s: Session) -> None:
+    sg = s.suggestions[s.suggestion_index]
+    ids = [c.get("id", "") for c in sg.changes]
+    src = f" (source: {sg.url})" if sg.url else ""
+    text = f"Best practice {s.suggestion_index + 1}/{len(s.suggestions)}: **{sg.title}**. {sg.rationale}{src}\n\n{sg.question}"
+    s.question = Question(text=text, options=["Accept", "Reject", "Not applicable here"], targets=ids, kind="suggestion", ref=str(s.suggestion_index))
+    s.say(text)
+
+
+def _answer_suggestion(s: Session, text: str) -> None:
+    sg = s.suggestions[s.suggestion_index]
+    answer = text.strip().lower()
+    if answer == "accept":
+        for c in sg.changes:  # make traceability explicit regardless of what the model wrote
+            try:
+                d = json.loads(c.get("data_json") or "{}")
+                d.setdefault("source", {})
+                d["source"].update({"origin": "best_practice", "url": d["source"].get("url") or sg.url, "quote": sg.title, "turn": s.turn})
+                c["data_json"] = json.dumps(d)
+            except (json.JSONDecodeError, AttributeError):
+                pass
+        _, errors = apply_changes(s, sg.changes, {c.get("id", "") for c in sg.changes}, by="expert", mode="accept_suggestion")
+        sg.status = "accepted"
+        refresh_analysis(s)
+        s.say(f"Added: {sg.title}." + (f" Some parts could not be applied: {'; '.join(errors)}" if errors else ""), "system")
+    elif answer in ("reject", "not applicable here"):
+        sg.status = "rejected"
+        s.workflow.rejected.append(Rejection(summary=sg.title, reason=text, turn=s.turn))
+        s.say(f"Noted: '{sg.title}' is not part of this workflow.", "system")
+    else:  # free-text answer: accept with modifications, or a reasoned rejection
+        sg.status = "modified"
+        note = (f"The expert is answering best-practice suggestion '{sg.title}' ({sg.rationale}, source {sg.url}). "
+                f"Proposed changes were: {json.dumps(sg.changes)}. Apply it as the expert wants (certainty 'confirmed' "
+                f"for the targeted ids, source.origin 'best_practice', source.url set), or apply nothing if the expert "
+                f"rejects it. Do not ask a new question unless the expert's answer is unclear.")
+        before = s.workflow.version
+        interviewer_turn(s, text, note)
+        if s.workflow.version == before:
+            sg.status = "rejected"
+            s.workflow.rejected.append(Rejection(summary=sg.title, reason=text, turn=s.turn))
+        if s.question is not None:  # the model needs a clarification; the queue resumes afterwards
+            s.suggestion_index += 1
+            return
+
+    s.suggestion_index += 1
+    if s.suggestion_index < len(s.suggestions):
+        _ask_suggestion(s)
+    else:
+        _after_suggestions(s)
+
+
+def _after_suggestions(s: Session) -> None:
+    s.question = None
+    refresh_analysis(s)
+    if blocking_issues(s):
+        s.phase = "clarify"
+        interviewer_turn(s, "", "Best-practice review is finished. Resolve the remaining blocking checklist issues with the expert.")
+    else:
+        s.phase = "testing"
+        s.say("Rulebook ready for testing. Next: an independent model will read only the rulebook and write test cases "
+              "(including trick cases); I will compare its predictions with the compiled code.", "system")
+
+
+def skip_phase(s: Session) -> None:
+    """Manual override from the UI (the expert decides to move on)."""
+    order = ["intake", "clarify", "best_practices", "testing", "test_review", "complete"]
+    if s.phase in ("intake", "clarify"):
+        s.phase = "best_practices"
+    elif s.phase == "best_practices":
+        s.phase = "testing"
+    elif s.phase in ("testing", "test_review"):
+        s.phase = order[min(order.index(s.phase) + 1, len(order) - 1)]
+    s.question = None
+    s.say(f"Moved to phase '{s.phase}' at the expert's request.", "system")
