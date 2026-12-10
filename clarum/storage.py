@@ -16,15 +16,21 @@ def load(session_id: str) -> Session:
     return Session.model_validate_json((SESSIONS_DIR / f"{session_id}.json").read_text(encoding="utf-8"))
 
 
-def list_sessions() -> list[tuple[str, str, str]]:
-    """(id, title, phase), most recent first."""
+def display_title(s: Session) -> str:
+    """The workflow's own name once the model has set it, otherwise the first words of the description."""
+    name = s.workflow.meta.name
+    return name if name and name != "Untitled workflow" else s.title
+
+
+def list_sessions() -> list[dict]:
+    """Most recent first: id, title, phase, modified (unix time)."""
     if not SESSIONS_DIR.exists():
         return []
     out = []
     for p in sorted(SESSIONS_DIR.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True):
         try:
             s = load(p.stem)
-            out.append((s.id, s.title, s.phase))
         except Exception:
             continue
+        out.append({"id": s.id, "title": display_title(s), "phase": s.phase, "modified": p.stat().st_mtime})
     return out

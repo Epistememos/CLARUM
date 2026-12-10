@@ -54,7 +54,9 @@ def build(session_id: str, title: str) -> engine.Session:
     s = engine.Session(id=session_id, title=title)
     s.turn = 1
     s.transcript.append(engine.Message(role="expert", text=DESCRIPTION, turn=1))
-    engine.apply_changes(s, _changes(expense_workflow(), quote_for), set())
+    wf = expense_workflow()
+    wf.meta.name = title
+    engine.apply_changes(s, _changes(wf, quote_for), set())
     return s
 
 

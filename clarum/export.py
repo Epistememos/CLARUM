@@ -15,8 +15,21 @@ from .engine import Session
 from .ir import CERTAINTY_HELP, SYSTEM_OUTCOMES, Workflow
 from .render import POLICY_TEXT, rulebook_markdown
 
-# Obsidian graph colours per certainty (RGB ints)
-COLORS = {"confirmed": 0x2E9E5B, "stated": 0x3B82F6, "inferred": 0xF59E0B, "suggested": 0xDC2626}
+# Obsidian graph colours (RGB ints), same palette as the app: off-white, warm grey, light rose
+COLORS = {"confirmed": 0xEFE8DC, "stated": 0xBDB4A6, "inferred": 0xE8A1AC, "suggested": 0xC97B88}
+ASSET_COLOR, RULEBOOK_COLOR = 0xE8A1AC, 0xEFE8DC
+
+
+def _asset_note(eid: str) -> str:
+    return f"asset_{eid}"
+
+
+def _graph_json(root: Path, groups: list[tuple[str, int]]) -> None:
+    obs = root / ".obsidian"
+    obs.mkdir(parents=True, exist_ok=True)
+    graph = {"colorGroups": [{"query": q, "color": {"a": 1, "rgb": rgb}} for q, rgb in groups],
+             "showTags": False, "showAttachments": False, "showOrphans": True}
+    (obs / "graph.json").write_text(json.dumps(graph, indent=2), encoding="utf-8")
 
 
 def slug(text: str) -> str:
@@ -50,9 +63,14 @@ def _refs(wf: Workflow) -> dict[str, set[str]]:
     return refs
 
 
-def write_obsidian(wf: Workflow, root: Path) -> Path:
+def write_obsidian(wf: Workflow, root: Path, session_id: str | None = None, onto=None) -> Path:
+    """One note per element, linked to what it uses and (if mapped) to the assets it is about."""
     if root.exists():
         shutil.rmtree(root)
+    links = onto.links_for(session_id) if (onto is not None and session_id) else []
+    about: dict[str, list] = {}
+    for l in links:
+        about.setdefault(l.element_id, []).append(l)
     folders = {"input": "Data dictionary/Inputs", "term": "Data dictionary/Terms", "derived": "Data dictionary/Derived values",
                "decision": "Decisions", "rule": "Rules", "judgment": "Judgments", "outcome": "Outcomes"}
     refs = _refs(wf)
@@ -101,16 +119,64 @@ def write_obsidian(wf: Workflow, root: Path) -> Path:
             body += ["## Uses"] + [f"- [[{u}]]" for u in uses] + [""]
         if e.derived_from:
             body += ["## Stems from"] + [f"- [[{d}]]" for d in e.derived_from] + [""]
+        if about.get(e.id):
+            body += ["## About"] + [f"- [[{_asset_note(l.entity_id)}|{onto.entities[l.entity_id].name}]] ({l.role.replace('_', ' ')})"
+                                    for l in about[e.id]] + [""]
         (folder / f"{name}.md").write_text("\n".join(body), encoding="utf-8")
+
+    if links:
+        adir = root / "Assets"
+        adir.mkdir(parents=True, exist_ok=True)
+        for eid in sorted({l.entity_id for l in links}):
+            ent = onto.entities[eid]
+            others = {k: v for k, v in onto.rulebooks_for(eid).items() if k != session_id}
+            body = ["---", "kind: asset", "tags: [kind/asset]", "---", f"# {ent.name}", "", ent.description, ""]
+            if ent.aliases:
+                body += ["Also called: " + ", ".join(ent.aliases), ""]
+            rel = [r for r in onto.relations if eid in (r.source, r.target)]
+            if rel:
+                body += ["## Relations"] + [f"- [[{_asset_note(r.source)}|{onto.entities[r.source].name}]] {r.type.replace('_', ' ')} "
+                                            f"[[{_asset_note(r.target)}|{onto.entities[r.target].name}]]" for r in rel] + [""]
+            if others:
+                body += ["## Also used by other rulebooks"] + [f"- {v}" for v in others.values()] + [""]
+            (adir / f"{_asset_note(eid)}.md").write_text("\n".join(body), encoding="utf-8")
 
     (root / "README.md").write_text(
         f"# {wf.meta.name}\n\n{wf.meta.purpose}\n\nOpen this folder as an Obsidian vault and open the Graph view. "
         "Colours show certainty:\n\n" + "\n".join(f"- {k}: {v}" for k, v in CERTAINTY_HELP.items()) + "\n", encoding="utf-8")
-    obs = root / ".obsidian"
-    obs.mkdir(exist_ok=True)
-    graph = {"colorGroups": [{"query": f"tag:#certainty/{c}", "color": {"a": 1, "rgb": rgb}} for c, rgb in COLORS.items()],
-             "showTags": False, "showAttachments": False, "showOrphans": True}
-    (obs / "graph.json").write_text(json.dumps(graph, indent=2), encoding="utf-8")
+    _graph_json(root, [("tag:#kind/asset", ASSET_COLOR)] + [(f"tag:#certainty/{c}", rgb) for c, rgb in COLORS.items()])
+    return root
+
+
+def write_ontology_vault(onto, titles: dict[str, str], root: Path) -> Path:
+    """The shared ontology across ALL rulebooks: one note per asset and per rulebook."""
+    if root.exists():
+        shutil.rmtree(root)
+    (root / "Assets").mkdir(parents=True)
+    (root / "Rulebooks").mkdir(parents=True)
+    book_note = {sid: f"rulebook_{slug(titles.get(sid, sid))}_{sid[:6]}" for sid in {l.session_id for l in onto.links}}
+    for eid, ent in onto.entities.items():
+        books = onto.rulebooks_for(eid)
+        body = ["---", "kind: asset", "tags: [kind/asset]", "---", f"# {ent.name}", "", ent.description, ""]
+        if ent.aliases:
+            body += ["Also called: " + ", ".join(ent.aliases), ""]
+        rel = [r for r in onto.relations if eid in (r.source, r.target)]
+        if rel:
+            body += ["## Relations"] + [f"- [[{_asset_note(r.source)}|{onto.entities[r.source].name}]] {r.type.replace('_', ' ')} "
+                                        f"[[{_asset_note(r.target)}|{onto.entities[r.target].name}]]" for r in rel] + [""]
+        if books:
+            body += ["## Rulebooks that use it"] + [f"- [[{book_note[k]}|{titles.get(k, v)}]]" for k, v in books.items()] + [""]
+        (root / "Assets" / f"{_asset_note(eid)}.md").write_text("\n".join(body), encoding="utf-8")
+    for sid, note in book_note.items():
+        mine = onto.links_for(sid)
+        body = ["---", "kind: rulebook", "tags: [kind/rulebook]", "---", f"# {titles.get(sid, sid)}", "", "## Assets"]
+        for eid in sorted({l.entity_id for l in mine}):
+            els = ", ".join(f"`{l.element_id}`" for l in mine if l.entity_id == eid)
+            body.append(f"- [[{_asset_note(eid)}|{onto.entities[eid].name}]]: {els}")
+        (root / "Rulebooks" / f"{note}.md").write_text("\n".join(body) + "\n", encoding="utf-8")
+    (root / "README.md").write_text("# Shared ontology\n\nEvery business asset mentioned by any rulebook, and which rulebooks "
+                                    "map to it. Open as an Obsidian vault and use the Graph view.\n", encoding="utf-8")
+    _graph_json(root, [("tag:#kind/asset", ASSET_COLOR), ("tag:#kind/rulebook", RULEBOOK_COLOR)])
     return root
 
 
@@ -242,16 +308,21 @@ def export_all(s: Session) -> dict[str, Path]:
     compiler.write_module(wf, str(files["code"]))
     files["tests"].write_text(compiler.compile_tests(wf, module_name), encoding="utf-8")
     files["model"].write_text(wf.model_dump_json(indent=2), encoding="utf-8")
-    vault = write_obsidian(wf, out / "obsidian_vault")
+    from . import ontology, storage
+
+    onto = ontology.load()
+    vault = write_obsidian(wf, out / "obsidian_vault", s.id, onto)
     files["vault"] = vault
+    titles = {x["id"]: x["title"] for x in storage.list_sessions()}
+    files["ontology_vault"] = write_ontology_vault(onto, titles, out / "ontology_vault")
 
     zpath = out / f"clarum_{name}_v{wf.version}.zip"
     with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
         for key, f in files.items():
-            if key == "vault":
-                for p in vault.rglob("*"):
+            if key in ("vault", "ontology_vault"):
+                for p in f.rglob("*"):
                     if p.is_file():
-                        z.write(p, Path("obsidian_vault") / p.relative_to(vault))
+                        z.write(p, Path(f.name) / p.relative_to(f))
             else:
                 z.write(f, f.name)
     files["zip"] = zpath

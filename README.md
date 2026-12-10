@@ -5,7 +5,8 @@ CLARUM turns an expert's knowledge of one workflow into:
 1. a precise rulebook with no room for interpretation (PDF + Markdown),
 2. a traceability graph and data dictionary (Obsidian vault, colour-coded by certainty),
 3. deterministic Python code, compiled from the rulebook without any LLM,
-4. a regression test suite validated by the expert.
+4. a regression test suite validated by the expert,
+5. a shared ontology of the business assets each rulebook talks about, so different rulebooks connect through the same asset.
 
 ## Why I built this
 
@@ -62,9 +63,11 @@ clarum/
   prompts.py   system prompts (non-technical vs technical expert, domain packs)
   llm.py       Claude client: structured JSON, cost ledger, hard budget stop
   render.py    readable rulebook (Markdown)
-  export.py    PDF, Obsidian vault, code, tests, zip
+  ontology.py  shared ontology of business assets: model-proposed mapping, merged and validated by code
+  export.py    PDF, Obsidian vaults (rulebook + shared ontology), code, tests, zip
   guard.py     PII masking, verbatim-quote check
   storage.py   JSON sessions (pause / resume)
+  ui_components.py  session list with right-click menu, Obsidian-style force graph (inline JS)
 app.py         Streamlit test UI
 ```
 
@@ -72,6 +75,8 @@ The model has these elements: **inputs** (the input contract), **terms** (glossa
 **decisions** (decision tables with `unique` / `first` / `collect` hit policies, so tables can feed other tables),
 **judgments** (non-measurable steps with explicit criteria and a closed list of outputs) and **outcomes** (the action
 that follows each result).
+
+Screenshots and a tour of every screen: [docs/screenshots](docs/screenshots/README.md).
 
 ## Guardrails (enforced in code, not just in prompts)
 

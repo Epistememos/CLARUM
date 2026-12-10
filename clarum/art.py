@@ -1,8 +1,8 @@
 """White line-art roses for the UI (inline SVG, no external files)."""
 from __future__ import annotations
 
-BG = "#0E1117"  # app background: petals are filled with it so lines behind them stay hidden
-INK = "#FFFFFF"
+BG = "#0F0700"  # app background: petals are filled with it so lines behind them stay hidden
+INK = "#EFE8DC"  # warm off-white, never pure white
 ROSE = "#E8A1AC"  # light rose accent
 
 _DEFS = f"""

@@ -254,3 +254,69 @@ JUDGE_SCHEMA = {
     "required": ["verdicts", "summary"],
     "additionalProperties": False,
 }
+
+
+ONTOLOGY_SYSTEM = """\
+You maintain a SHARED ontology of the business assets that company workflows talk about: documents (invoice,
+purchase order, expense report, contract), parties (employee, vendor, customer, auditor), accounts and structures
+(ledger account, cost center, department), events (payment, transaction, shipment) and systems (ERP, bank account).
+Many different workflows describe the same assets, so the ontology is shared across all of them.
+
+Rules:
+- ALWAYS reuse an existing entity (same id) when it denotes the same real-world thing, even if this workflow uses a
+  different word; then add that word to aliases. Create a new entity only when nothing existing fits.
+- Entity ids are singular snake_case nouns (invoice, ledger_account, expense_report). Names are short and lowercase.
+- Entities are THINGS. Values, thresholds, statuses and rules are not entities: they are attributes of, or rules
+  about, an entity (amount -> attribute of expense_report; "late" -> describes expense_report).
+- Map EVERY workflow element to at least one entity, with a role:
+  attribute_of (an input that is a property of the entity), identifies (an input that identifies the entity, e.g. an
+  id or number), describes (a term or computed value about the entity), concerns (a decision, rule or judgment
+  about the entity), applies_to (an outcome applied to the entity).
+- List the relations between the entities this workflow involves (expense_report submitted_by employee,
+  transaction posted_to ledger_account). Relation types are snake_case verbs.
+- In "entities", return the entities you create AND the existing entities you reuse (same id; you may add aliases).
+"""
+
+ONTOLOGY_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "entities": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string"},
+                    "name": {"type": "string"},
+                    "description": {"type": "string"},
+                    "aliases": {"type": "array", "items": {"type": "string"}},
+                },
+                "required": ["id", "name", "description", "aliases"],
+                "additionalProperties": False,
+            },
+        },
+        "links": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "element_id": {"type": "string"},
+                    "entity_id": {"type": "string"},
+                    "role": {"type": "string", "enum": ["attribute_of", "identifies", "describes", "concerns", "applies_to"]},
+                },
+                "required": ["element_id", "entity_id", "role"],
+                "additionalProperties": False,
+            },
+        },
+        "relations": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"source": {"type": "string"}, "type": {"type": "string"}, "target": {"type": "string"}},
+                "required": ["source", "type", "target"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["entities", "links", "relations"],
+    "additionalProperties": False,
+}

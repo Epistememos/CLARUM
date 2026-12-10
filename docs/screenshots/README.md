@@ -1,16 +1,20 @@
 # CLARUM screenshots: a tour of the app
 
 These screenshots come from the running app, using two demo sessions built from the expense-report example in
-the tests (`scripts/demo_sessions.py`). The demo conversation was written by hand to show the flow. It is not
-model output, and the demos made no API calls ($0.00).
+the tests (`scripts/demo_sessions.py`). The demo conversations were written by hand to show the flow. Only the
+asset mapping in the graph screenshots came from a real model call (Haiku 5.5, about $0.001).
 
 To regenerate them:
 
 ```powershell
 .venv\Scripts\python scripts\demo_sessions.py
 .venv\Scripts\streamlit run app.py --server.port 8502
-.venv\Scripts\python scripts\screenshots.py
+.venv\Scripts\python scripts\screenshots.py http://localhost:8502 [real-session-id]
 ```
+
+Design: deep brown-black background (`#0F0700`), warm off-white text (`#EFE8DC`; no pure white or pure black
+anywhere), one light rose accent (`#E8A1AC`), lowercase everywhere, Anthropic Sans and Serif with open
+fallbacks (Inter, Source Serif 4), and white line-art roses.
 
 ---
 
@@ -18,180 +22,207 @@ To regenerate them:
 
 ![new workflow](01_new_workflow.png)
 
-**Sidebar (left)**
-- **clarum**: app name and tagline.
-- **session**: switch between interviews. Each interview is saved to disk after every step, so you can stop and
-  pick it up later. "new workflow" starts a fresh one.
-- **phase trail**: *describe / clarify / best practices / test / done*. The current phase is shown in rose.
-- **cost bar**: money spent on this interview against its budget. Nothing more is sent once the budget is
+**Sidebar**: works like a chat app.
+- **+ new workflow** starts a fresh interview.
+- **Workflow list**, grouped by *today / yesterday / previous 7 days / previous 30 days / older*, most recently
+  active first. Each workflow shows its own name (set during the interview) and its phase in small print. Click
+  one to open it. **Right-click** one for its actions (see screenshot 10).
+- **Cost bar**: money spent on the open workflow against its budget. Nothing more is sent once the budget is
   reached.
-- **settings** (open by default on a new workflow):
-  - *expert*: non-technical (plain language, concrete scenarios, no formulas) or technical (field names, types
-    and formulas shown directly).
-  - *domain*: compliance or operations. This tells the model which best practices are typical.
-  - *interviewer model* / *tester model*: the model that runs the interview, and the separate model that tests
-    the rulebook.
-  - *effort*: how hard the model thinks per turn. Higher effort is more thorough and more expensive.
-  - *budget per interview*: a hard spending stop.
-  - *best-practice suggestions*: the maximum number of suggestions to review.
-  - Below the visible part: *mask personal data* (emails, IBANs, card and phone numbers are masked before
-    anything is sent), *web search for best practices*, and *refusal fallback*.
-- **rose vine**: decoration.
+- **Settings** (open on a new workflow):
+  - *expert*: non-technical (plain language, concrete scenarios) or technical (field names and formulas shown).
+  - *domain*: compliance or operations.
+  - *interviewer model* / *tester model*.
+  - *effort*.
+  - *budget per interview*.
+  - *best-practice suggestions*.
+  - Further down: *mask personal data*, *web search*, *refusal fallback*.
 
 **Main area**
-- **title** (the workflow's name once you start), the **quote** and the **vine divider**.
-- **empty chat**: instructions telling you to write everything you know about the workflow in your own words.
-- **chat box** at the bottom: your first message is the free-text description.
-- **tabs (right)**: empty until the interview starts.
+- **Title**, then the quote and the **phase trail** (*describe / clarify / best practices / test / done*), with
+  the current phase in rose.
+- **One menu**: *chat · rulebook · checklist · tests · graph · code · log*. The chat is part of the menu, and the
+  selected tab stays selected when you click buttons, switch workflows or run actions.
+- **Chat, empty**: write everything you know about the workflow in your own words.
 
 ---
 
-## 2. Mid-interview: the conversation and the live rulebook
+## 2. Chat: one question at a time
 
-![interview and rulebook](02_interview_rulebook.png)
+![chat](02_chat.png)
 
-**Conversation (left column)**
 - **you**: the expert's description.
-- **clarum**: a short acknowledgement of what changed in the rulebook, then **one question**. Here it asks about
-  a boundary: is an entertainment expense of *exactly* 200 EUR flagged? "200 or more" and "above 200" give
-  different code, so it has to ask.
-- **why this question** (italic, above the buttons): Clarum always explains why it is asking.
-- **answer buttons**: one-click answers. You can always type a free answer in the chat box instead.
-
-**Rulebook tab (right column)**
-- The readable rulebook, rewritten after every answer:
-  - *input contract*: every field a case must contain, with its type, whether it is required, and its allowed
-    values.
-  - *definitions*: the glossary and computed values, e.g. `days_late = days_between(expense_date, submission_date)`.
-  - *decisions*: each decision table, with its rules, conditions, result and the reason for the rule.
-  - *outcomes*: the final results and the action each one leads to.
-  - *traceability*: elements that are still unconfirmed.
-- *model version*: goes up with every change, so you always know which version you are looking at.
+- **clarum** (rose label): a short acknowledgement of what changed in the rulebook, then **one question**.
+  Here it asks about a boundary: is *exactly* 200 EUR flagged? "200 or more" and "above 200" give different
+  code, so it has to ask.
+- **Why it asks** (italic, above the buttons). Clarum always explains its question.
+- **Answer buttons**: one click. You can always type a free answer in the box below instead.
 
 ---
 
-## 3. Checklist: what still blocks completion
+## 3. Rulebook
 
-![checklist](03_checklist.png)
+![rulebook](03_rulebook.png)
 
-- **Checked by code, not by the model.** The interview cannot end while anything is marked *blocking*.
-- **blocking** (rose): here, `flag_entertainment` was *inferred*. Clarum assumed "200 or more" includes exactly
-  200, and an assumption must be confirmed by the expert. That is exactly what the pending question asks.
-- Other things the checklist catches:
-  - **gaps**: a case where no rule says what to do, shown with a concrete example case.
-  - **overlaps**: two rules that both apply when only one may.
+The readable rulebook, rewritten after every answer:
+- *input contract*: every field a case must contain, with its type, whether it is required, and its allowed
+  values.
+- *definitions*: the glossary and computed values.
+- *decisions*: each table with its rules, conditions, result and the reason for the rule.
+- *outcomes*: the final results and the action each one leads to.
+- *traceability*: elements still unconfirmed.
+- *model version*: goes up with every change.
+
+---
+
+## 4. Checklist
+
+![checklist](04_checklist.png)
+
+- **Checked by code, not by the model.** The interview cannot end while anything is *blocking*.
+- Here, one blocking item: `flag_entertainment` is Clarum's *assumption* (inferred) and must be confirmed. That is
+  what the pending question in the chat asks.
+- The checklist also catches:
+  - **gaps**: a case where no rule applies, shown with an example.
+  - **overlaps**: two rules apply when only one may.
   - **undefined names**, **invalid formulas**, **cycles**.
   - **rules that never fire**.
-  - **suggestions** that haven't been accepted or rejected yet.
-- **576 generated boundary cases per decision**: the code compiles the rulebook and runs it on values just
-  below, at and just above every threshold, for every combination of inputs, including thresholds on computed
-  values such as "more than 30 days late".
+  - **suggestions** not yet accepted or rejected.
+- **Generated boundary cases**: the compiled rulebook is run on values just below, at and above every threshold,
+  in every combination of inputs, including thresholds on computed values such as "more than 30 days late".
 
 ---
 
-## 4. Graph: traceability at a glance
+## 5. Graph: this rulebook mapped to business assets
 
-![graph](04_graph.png)
+![graph of one rulebook](05_graph_rulebook.png)
 
-- Every element of the rulebook is a node: inputs (ovals), the glossary entry (note shape), computed values
-  (boxes), decisions (hexagons), rules (rounded boxes) and outcomes (double octagons).
-- **Arrows** point to what an element uses. For example, `reject_late` uses `days_late`, which uses
-  `expense_date` and `submission_date`.
-- **Fill shows certainty**:
-  - *confirmed* (white): the expert explicitly confirmed it.
-  - *stated* (dark, white border): the expert said it, and a word-for-word quote is recorded.
-  - *inferred* (dashed rose): Clarum's assumption, still to be confirmed. Here, `flag_entertainment`.
-  - *suggested* (rose): a proposed best practice not yet accepted.
-- **export** produces the full version as an Obsidian vault: one note per rule and term, with links, the
-  expert's source quote, and the same certainty colours in the graph view.
+This is an **ontology** view. Clarum identifies the real-world **assets** a rulebook talks about (here: *expense
+report*, *expense*, *receipt*) and maps every element of the rulebook to them:
+- inputs are *attributes of* an asset (`amount` → expense report),
+- terms and computed values *describe* it,
+- rules and decisions *concern* it,
+- outcomes *apply to* it.
 
----
-
-## 5. Code: the compiled workflow, run on a real record
-
-![code and run](05_code_run.png)
-
-- **try one record**: paste a case as JSON and press *run*. Here, a 250 EUR entertainment expense submitted 11
-  days later.
-- **result**: the outcome is `flag`, status `ok`, and the **reason** names the exact rules that fired
-  (`receipt_check -> ok (rule receipt_ok); final_decision -> flag (rule flag_entertainment)`).
-- **trace**: every step the code took. `days_late` was computed as 11, then each decision table was evaluated.
-- Further down (not visible): **run a file**, which runs a whole CSV or Excel file (one case per row) and offers
-  the results for download, and the **generated Python code** itself.
-- This code is produced from the rulebook by a compiler, not by the model. The same rulebook always produces
-  the same code, and the same input always gets the same answer. When no rule applies, rules conflict or data is
-  missing, it returns `escalate` instead of guessing.
+How to read and use it:
+- **Rose discs** are assets. Their size grows with the number of connections.
+- **A ring around an asset** means *several rulebooks map to it*.
+- **Small off-white dots** are rulebook elements: full white = confirmed, dimmer = stated, dashed rose =
+  inferred, rose ring = suggested.
+- **Lines** show what each element uses and which asset it is about.
+- Like Obsidian: **drag** nodes, **scroll** to zoom, **hover** to highlight a node's neighbours,
+  **double-click** to re-centre. **Click** a node for details: for an asset, its description, other names, the
+  rulebooks that use it, and the elements of this rulebook mapped to it.
+- **map to ontology / re-map**: one small model call. It proposes the mapping, reusing assets that other
+  rulebooks already defined. Code then validates it: asset ids must be valid, links must point to real elements,
+  existing assets are never duplicated, and re-mapping replaces the rulebook's old links. The mapping never
+  changes the decision logic.
 
 ---
 
-## 6. Log: every change and every cent
+## 6. Graph: all rulebooks
 
-![log](06_log.png)
+![graph of all rulebooks](06_graph_all_rulebooks.png)
 
-- **changes**: one row per change to the rulebook, with the turn, model version, who made it, the operation, the
-  element and the reason. Nothing changes silently: a stated or confirmed rule cannot be modified unless the
-  expert was just asked about it.
-- **cost**: total spent. Below it (not visible) is one row per model call: model, tokens, web searches, cost and
-  duration.
-- **certainty legend**: what confirmed, stated, inferred and suggested mean.
-- If the guardrails refuse a change the model proposed, the refusal and its reason appear at the top of this
-  tab.
+- **All rulebooks**: one shared ontology across every workflow. Hollow circles are rulebooks, rose discs are
+  assets, and lines show which rulebook maps to which asset, plus relations between assets (*expense report
+  submitted by employee*, *expense supported by receipt*).
+- Here, both demo rulebooks connect through the same *expense report*, *expense* and *receipt*. That is the
+  point: different workflows written by different experts meet at the assets they share. You can then ask
+  "which rulebooks touch invoices?" or compare how two departments treat the same asset.
+- When a rulebook calls an asset something else ("expense claim"), the model maps it to the existing asset and
+  records the word as another name for it.
 
 ---
 
-## 7. Tests: the independent test round, approved
+## 7. Code: the compiled workflow, run on a record
 
-![tests](07_tests.png)
+![code](07_code_run.png)
 
-**Conversation (left)**: the end of the test phase.
-- *note*: a test round ran with 7 cases. 6 agreed and 1 needs the expert.
-- **clarum** asks about the disagreement: should a late entertainment expense be flagged or rejected?
-- **you**: "rejected. lateness always wins."
-- *note*: the round was approved, and 7 regression tests were saved with model version 2.
+- **Try one record**: paste a case as JSON and press *run*. The result shows the outcome (`flag`), the **reason**
+  (the exact rules that fired) and the full **trace** (`days_late = 11`, each table evaluated).
+- Further down: **run a file**, which runs a CSV or Excel file with one case per row and offers the results for
+  download, and the **generated Python code**.
+- The code is compiled from the rulebook, not written by the model. The same input always gets the same answer.
+  When no rule applies, rules conflict or data is missing, it returns `escalate` instead of guessing.
 
-**Tests tab (right)**
-- How a round works: a **second model reads only the written rulebook**, without the conversation, and writes
-  test cases with its predicted result. The compiled code runs each case. Clarum then compares both with what
-  the expert intended.
-- **table columns**:
+---
+
+## 8. Tests
+
+![tests](08_tests.png)
+
+- A **second model reads only the written rulebook**, without the conversation, and writes test cases with its
+  predicted result. The compiled code runs each case, and Clarum compares both with the expert's intent.
+- **Columns**:
   - *case*: the case name.
-  - *kind*: `normal`, `boundary` (exactly on a threshold), `trap` (looks like it should go one way but the rules
-    say otherwise), `invalid_input` (missing or wrong data), or `missing_data`.
+  - *kind*: normal / boundary / trap / invalid input / missing data.
   - *tester*: what the independent reader predicted.
-  - *code*: what the code actually returned.
+  - *code*: what the code returned.
   - *verdict*: Clarum's judgment.
-- **verdicts**:
-  - *agree*: tester, code and expert intent all match.
-  - *tester_misread*: the code is right but the wording misled the reader, so the rulebook text gets clarified.
-    Here: the tester predicted `flag` for a late entertainment expense, but the rules are checked in order and
-    lateness comes first.
-  - *logic_mismatch* (not shown): the code is wrong, so a rule is fixed.
-  - *needs_expert* (not shown): only the expert can decide.
-- **coverage: 6 of 6 rules exercised**: every branch of the workflow is tested at least once. Rules that no case
-  triggers are listed, and the tester is asked for extra cases aimed at them.
-- **expandable rows**: each case's full record, the tester's reasoning, the code's explanation and the expert's
-  answer.
-- **regression suite**: approved cases become a pytest file exported with the code, so any future change to
-  the rulebook is checked against them.
+  - *review*: whether the case went to the expert.
+  - *rules*: the rules that fired.
+- **Verdicts**:
+  - *agree*: tester, code and intent all match.
+  - *tester_misread*: the code is right but the wording misled the reader, so the text is clarified. Here: a late
+    entertainment expense is rejected, because lateness is checked first.
+  - *logic_mismatch*: the code is wrong, so a rule is fixed.
+  - *needs_expert*: only the expert can decide.
+- **Coverage**: every rule is exercised at least once. The approved cases become a pytest regression suite that
+  is exported with the code.
 
 ---
 
-## 8. A real interview (live model, not a demo)
+## 9. Log
 
-These four screenshots show an actual session run against the API, with Haiku 5.5 as the interviewer: an
-**IT department annual expense audit (FY2026)**, described by the persona "Dana Whitfield, senior staff
-accountant". The interview had 92 messages, reached the *done* phase, and cost **$0.043** in total.
+![log](09_log.png)
 
-Capture it again with `scripts\screenshots.py http://localhost:8502 <session id>`.
+- **Changes**: one row per change to the rulebook, with the turn, version, author, operation, element and
+  reason. A stated or confirmed rule cannot change unless the expert was just asked about it. Changes the
+  guardrails refused are listed at the top with their reason.
+- **Cost**: total, then one row per model call (model, tokens, web searches, cost, duration).
+
+---
+
+## 10. Right-click actions
+
+![context menu](10_context_menu.png)
+
+Right-click any workflow in the sidebar:
+- **re-check**: re-run the code checklist.
+- **skip phase**: move on to the next phase at your request. Greyed out when the workflow is done.
+- **export**: build all the files.
+
+The action applies to the workflow you right-clicked, and opens it if needed.
+
+---
+
+## 11. Export
+
+![export](11_export.png)
+
+After *export*, a panel appears above the menu with:
+- **download all (zip)**:
+  - the rulebook as PDF and Markdown,
+  - the compiled Python module and its pytest regression tests,
+  - the formal model (JSON),
+  - **two Obsidian vaults**: *this rulebook* (one note per rule, term and input, linked to what it uses and to
+    the assets it is about, coloured by certainty) and *the shared ontology* (one note per asset and per
+    rulebook).
+- **rulebook (pdf)** on its own.
+
+---
+
+## 12. A real interview (live model)
+
+An actual session run against the API, with Haiku 5.5 as the interviewer: an **IT department annual expense
+audit (FY2026)**. It had 92 messages, 31 versions of the rulebook and 14 approved regression tests, and cost
+**$0.043**.
 
 | | |
 |---|---|
-| ![real rulebook](real_rulebook.png) | **Rulebook**: the workflow "IT department annual expense audit (FY2026)", ledger accounts 6400–6475, sample-based summary. **Model version 31**: the rulebook was revised 31 times during the interview. Left: the end of the conversation, where Clarum asked about rule *order* (scope check before the auditor-conflict check) and the expert answered with one click. |
-| ![real checklist](real_checklist.png) | **Checklist (0)**: nothing blocks. One warning remains: the input `posting_date` is collected but not used by any rule. That can be intentional (informational only), but it is worth knowing. The coverage check ran **3000** generated cases per decision, the cap. |
-| ![real tests](real_tests.png) | **Tests**: 14 approved regression tests. The round summary shows the loop doing its job: 9 cases agreed, 2 were wording problems, and **one was a real logic error**. Case r1.07, an account (6476) just outside the audited range, was approved because no rule used the in-scope population. It was fixed with the expert before approval. |
-| ![real graph](real_graph.png) | **Graph**: around 30 elements. Most are white (*confirmed* by the expert). `audit_result` is the final decision, linked to the checks it depends on (scope, auditor conflict, threshold, sampling, invoice/PO/payment matching). |
-
-Things this real run revealed (worth improving next):
-- The session title is the first 60 characters of the expert's first message. The workflow's own name would
-  read better.
-- With around 30 elements the graph gets dense. The Obsidian export is easier to explore.
+| ![real chat](real_chat.png) | **Chat**: the end of the interview. Clarum asked about rule *order* (scope check before the auditor-conflict check), then the test round was reviewed and approved. |
+| ![real rulebook](real_rulebook.png) | **Rulebook**: ledger accounts 6400–6475, a sample-based audit summary, model version 31. |
+| ![real checklist](real_checklist.png) | **Checklist**: nothing blocks. One warning: `posting_date` is collected but no rule uses it. |
+| ![real tests](real_tests.png) | **Tests**: the round caught a real logic error. An account just outside the audited range (6476) was being approved. It was fixed with the expert before approval. |
+| ![real graph](real_graph.png) | **Graph**: not mapped to the ontology yet, so it shows only the rulebook's elements. *Map to ontology* would add its assets (ledger account, transaction, invoice, purchase order, auditor...) and connect it to the other rulebooks that use them. |

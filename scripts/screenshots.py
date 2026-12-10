@@ -2,7 +2,7 @@
 
     .venv\\Scripts\\python scripts\\demo_sessions.py
     .venv\\Scripts\\streamlit run app.py --server.port 8502
-    .venv\\Scripts\\python scripts\\screenshots.py [base_url]
+    .venv\\Scripts\\python scripts\\screenshots.py [base_url] [real_session_id]
 """
 from __future__ import annotations
 
@@ -30,13 +30,23 @@ def open_app(browser, session: str | None = None):
 
 def tab(page, name: str):
     page.get_by_role("tab", name=re.compile(f"^{name}", re.I)).click()
-    page.wait_for_timeout(2000)
+    page.wait_for_timeout(2500)
 
 
 def shot(page, name: str):
     OUT.mkdir(parents=True, exist_ok=True)
+    page.mouse.move(5, 995)  # no hover effects in the picture
+    page.wait_for_timeout(300)
     page.screenshot(path=str(OUT / f"{name}.png"))
     print("saved", name)
+
+
+def click_node(page, node_id: str):
+    canvas = page.locator(".cl-graph canvas")
+    box = canvas.bounding_box()
+    node = next(n for n in canvas.evaluate("c => c.__clNodes()") if n["id"] == node_id)
+    page.mouse.click(box["x"] + node["x"], box["y"] + node["y"])
+    page.wait_for_timeout(2500)
 
 
 with sync_playwright() as p:
@@ -47,36 +57,50 @@ with sync_playwright() as p:
     page.close()
 
     page = open_app(browser, "demo_interview")
-    shot(page, "02_interview_rulebook")
-    tab(page, "Checklist")
-    shot(page, "03_checklist")
-    tab(page, "Graph")
-    shot(page, "04_graph")
-    tab(page, "Code")
+    shot(page, "02_chat")
+    tab(page, "rulebook")
+    shot(page, "03_rulebook")
+    tab(page, "checklist")
+    shot(page, "04_checklist")
+    tab(page, "code")
     area = page.get_by_label("Record (JSON)")
     area.fill(json.dumps(RECORD, indent=1))
     area.press("Control+Enter")
     page.wait_for_timeout(1000)
     page.get_by_role("button", name="Run", exact=True).click()
     page.wait_for_timeout(2000)
-    shot(page, "05_code_run")
-    tab(page, "Log")
-    shot(page, "06_log")
+    shot(page, "07_code_run")
+    tab(page, "log")
+    shot(page, "09_log")
     page.close()
 
     page = open_app(browser, "demo_tested")
-    tab(page, "Tests")
-    shot(page, "07_tests")
+    tab(page, "graph")
+    click_node(page, "entity:expense_report")
+    shot(page, "05_graph_rulebook")
+    page.get_by_text("all rulebooks", exact=True).click()
+    page.wait_for_timeout(3000)
+    shot(page, "06_graph_all_rulebooks")
+    tab(page, "tests")
+    shot(page, "08_tests")
+    page.locator(".cl-item.sel").click(button="right")
+    page.wait_for_timeout(500)
+    page.screenshot(path=str(OUT / "10_context_menu.png"))
+    print("saved 10_context_menu")
+    page.locator(".cl-menu div", has_text="export").click()
+    page.wait_for_timeout(4000)
+    shot(page, "11_export")
     page.close()
 
     if REAL:
         page = open_app(browser, REAL)
-        page.mouse.move(600, 600)
+        page.mouse.move(800, 600)
         page.mouse.wheel(0, 100000)  # chat: scroll to the latest messages
         page.wait_for_timeout(1000)
-        for name in ("Rulebook", "Checklist", "Tests", "Graph"):
+        shot(page, "real_chat")
+        for name in ("rulebook", "checklist", "tests", "graph"):
             tab(page, name)
-            shot(page, f"real_{name.lower()}")
+            shot(page, f"real_{name}")
         page.close()
 
     browser.close()

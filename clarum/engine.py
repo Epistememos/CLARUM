@@ -403,7 +403,7 @@ def _ask_suggestion(s: Session) -> None:
     sg = s.suggestions[s.suggestion_index]
     ids = [c.get("id", "") for c in sg.changes]
     src = f" (source: {sg.url})" if sg.url else ""
-    text = f"Best practice {s.suggestion_index + 1}/{len(s.suggestions)}: **{sg.title}**. {sg.rationale}{src}\n\n{sg.question}"
+    text = f"Best practice {s.suggestion_index + 1}/{len(s.suggestions)}: *{sg.title}*. {sg.rationale}{src}\n\n{sg.question}"
     s.question = Question(text=text, options=["Accept", "Reject", "Not applicable here"], targets=ids, kind="suggestion", ref=str(s.suggestion_index))
     s.say(text)
 

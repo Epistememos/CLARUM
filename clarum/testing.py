@@ -133,9 +133,9 @@ def _ask_next_review(s: Session) -> None:
                  "logic_mismatch": "The code may not do what you intended",
                  "needs_expert": "I need your decision"}.get(c["verdict"], "Please check")
         record = ", ".join(f"{k}={v}" for k, v in c["record"].items())
-        text = (f"**{label}** — case *{c['name']}* ({c['kind']})\n\nRecord: {record}\n\n"
-                f"Code result: **{c['actual_outcome']}** ({c['actual_reason']}). Independent reading predicted: "
-                f"**{c['predicted_outcome']}**.\n\n{c['question_for_expert'] or c['explanation']}")
+        text = (f"{label}. Case *{c['name']}* ({c['kind']})\n\nRecord: {record}\n\n"
+                f"Code result: `{c['actual_outcome']}` ({c['actual_reason']}). Independent reading predicted: "
+                f"`{c['predicted_outcome']}`.\n\n{c['question_for_expert'] or c['explanation']}")
         if c["fix_suggestion"]:
             text += f"\n\nProposed fix: {c['fix_suggestion']}"
         options = [f"Correct result is {c['actual_outcome']}"]

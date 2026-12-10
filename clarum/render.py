@@ -14,7 +14,7 @@ MARK = {"confirmed": "", "stated": "", "inferred": " *(to confirm)*", "suggested
 def _cond(when: list[str]) -> str:
     if not when:
         return "*always (otherwise)*"
-    return " **AND** ".join(f"`{w}`" for w in when)
+    return " *and* ".join(f"`{w}`" for w in when)
 
 
 def _cell(s: str) -> str:
@@ -39,16 +39,16 @@ def rulebook_markdown(wf: Workflow, for_tester: bool = False) -> str:
     out += ["## 2. Definitions", ""]
     for t in wf.terms:
         maps = f" (see {', '.join(f'`{x}`' for x in t.maps_to)})" if t.maps_to else ""
-        out.append(f"- **{t.name}**{m(t.certainty)}: {t.definition}{maps}")
+        out.append(f"- *{t.name}*{m(t.certainty)}: {t.definition}{maps}")
     for d in wf.derived:
-        out.append(f"- **`{d.id}`**{m(d.certainty)} ({d.type}) = `{d.expression}`. {d.description}")
+        out.append(f"- `{d.id}`{m(d.certainty)} ({d.type}) = `{d.expression}`. {d.description}")
     if not wf.terms and not wf.derived:
         out.append("*None yet.*")
     out.append("")
 
     out += ["## 3. Decisions", ""]
     for n, d in enumerate(wf.decisions, 1):
-        final = " — **final decision**" if d.id == wf.meta.final_decision else ""
+        final = " — *final decision*" if d.id == wf.meta.final_decision else ""
         out += [f"### 3.{n} {d.question} (`{d.id}`){final}{m(d.certainty)}", "",
                 f"Possible results: {', '.join(f'`{o}`' for o in d.outputs)}. {POLICY_TEXT[d.hit_policy]}", "",
                 "| # | Rule | When | Then | Why |", "|---|---|---|---|---|"]
@@ -65,7 +65,7 @@ def rulebook_markdown(wf: Workflow, for_tester: bool = False) -> str:
 
     out += ["## 5. Outcomes", ""]
     for o in wf.outcomes:
-        out.append(f"- `{o.id}`{m(o.certainty)} — action: **{o.action}**. {o.meaning or o.description}")
+        out.append(f"- `{o.id}`{m(o.certainty)} — action: {o.action}. {o.meaning or o.description}")
     for k, v in SYSTEM_OUTCOMES.items():
         out.append(f"- `{k}` — {v}")
     out.append("")
@@ -75,7 +75,7 @@ def rulebook_markdown(wf: Workflow, for_tester: bool = False) -> str:
 
     pending = [(k, e) for k, e in wf.elements() if e.certainty in ("inferred", "suggested")]
     out += ["## 6. Traceability", ""]
-    out += [f"- **{c}**: {h}" for c, h in CERTAINTY_HELP.items()]
+    out += [f"- *{c}*: {h}" for c, h in CERTAINTY_HELP.items()]
     if pending:
         out += ["", "Still open:"] + [f"- {k} `{e.id}` ({e.certainty})" for k, e in pending]
     out.append("")

@@ -7,50 +7,51 @@ gatherUsageStats = false
 [client]
 toolbarMode = "minimal"
 
-# Palette: background kept as Streamlit's dark default, dark greys (no pure black),
-# white, and one light rose accent.
+# Palette: deep brown-black background, warm dark panels, warm off-white text (no pure white,
+# no pure black) and one light rose accent.
 # Fonts: Anthropic Sans / Anthropic Serif when installed locally (proprietary, not bundled),
 # otherwise the closest open fonts (Inter, Source Serif 4) loaded from Google Fonts.
 [theme]
 base = "dark"
-backgroundColor = "#0E1117"
-secondaryBackgroundColor = "#1A1D24"
-textColor = "#FFFFFF"
+backgroundColor = "#0F0700"
+secondaryBackgroundColor = "#1F160D"
+textColor = "#EFE8DC"
 primaryColor = "#E8A1AC"
 linkColor = "#E8A1AC"
-borderColor = "#FFFFFF"
-showWidgetBorder = true
-codeTextColor = "#FFFFFF"
-codeBackgroundColor = "#1A1D24"
-dataframeBorderColor = "#FFFFFF"
-dataframeHeaderBackgroundColor = "#1A1D24"
-dataframeHeaderTextColor = "#FFFFFF"
+borderColor = "#2E241A"
+showWidgetBorder = false
+showSidebarBorder = false
+codeTextColor = "#EFE8DC"
+codeBackgroundColor = "#1F160D"
+dataframeBorderColor = "#2E241A"
+dataframeHeaderBackgroundColor = "#1F160D"
+dataframeHeaderTextColor = "#EFE8DC"
 font = "Anthropic Sans, Inter:https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&display=swap, sans-serif"
 headingFont = "Anthropic Serif, Source Serif 4:https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,wght@0,400;1,400&display=swap, serif"
 codeFont = "Anthropic Mono, monospace"
 redColor = "#E8A1AC"
-orangeColor = "#FFFFFF"
-yellowColor = "#FFFFFF"
-blueColor = "#FFFFFF"
-greenColor = "#FFFFFF"
-violetColor = "#FFFFFF"
-grayColor = "#FFFFFF"
-redBackgroundColor = "#1A1D24"
-orangeBackgroundColor = "#1A1D24"
-yellowBackgroundColor = "#1A1D24"
-blueBackgroundColor = "#1A1D24"
-greenBackgroundColor = "#1A1D24"
-violetBackgroundColor = "#1A1D24"
-grayBackgroundColor = "#1A1D24"
+orangeColor = "#EFE8DC"
+yellowColor = "#EFE8DC"
+blueColor = "#EFE8DC"
+greenColor = "#EFE8DC"
+violetColor = "#EFE8DC"
+grayColor = "#EFE8DC"
+redBackgroundColor = "#1F160D"
+orangeBackgroundColor = "#1F160D"
+yellowBackgroundColor = "#1F160D"
+blueBackgroundColor = "#1F160D"
+greenBackgroundColor = "#1F160D"
+violetBackgroundColor = "#1F160D"
+grayBackgroundColor = "#1F160D"
 redTextColor = "#E8A1AC"
-orangeTextColor = "#FFFFFF"
-yellowTextColor = "#FFFFFF"
-blueTextColor = "#FFFFFF"
-greenTextColor = "#FFFFFF"
-violetTextColor = "#FFFFFF"
-grayTextColor = "#FFFFFF"
-chartCategoricalColors = ["#E8A1AC", "#FFFFFF"]
+orangeTextColor = "#EFE8DC"
+yellowTextColor = "#EFE8DC"
+blueTextColor = "#EFE8DC"
+greenTextColor = "#EFE8DC"
+violetTextColor = "#EFE8DC"
+grayTextColor = "#EFE8DC"
+chartCategoricalColors = ["#E8A1AC", "#EFE8DC"]
 
 [theme.sidebar]
-backgroundColor = "#14171D"
-secondaryBackgroundColor = "#1A1D24"
+backgroundColor = "#170E05"
+secondaryBackgroundColor = "#1F160D"
