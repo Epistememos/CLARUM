@@ -40,6 +40,11 @@ class Source(BaseModel):
     quote: str = ""  # verbatim expert words, or the rationale for an inference
     url: str = ""  # for best practices found on the web
 
+    @field_validator("quote", "url", mode="before")
+    @classmethod
+    def _empty(cls, v):  # models often send null for "no value": treat it as empty, not as an error
+        return "" if v is None else v
+
 
 class Element(BaseModel):
     id: str

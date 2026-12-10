@@ -267,3 +267,76 @@ _force_graph = st.components.v2.component("clarum_force_graph", css=_GRAPH_CSS, 
 def force_graph(graph: dict, height: int = 560, key: str = "graph"):
     colors = {"bg": BG, "ink": INK, "accent": ACCENT, "dim": "#BDB4A6"}
     return _force_graph(data={**graph, "colors": colors, "height": height}, key=key, on_select_change=lambda: None)
+
+
+# ---- autoscroll: keep the transcript pinned to the latest line -----------------------------
+
+_AUTOSCROLL_JS = """
+export default function(component) {
+  const { data } = component;
+  const go = () => {
+    const host = document.querySelector('.st-key-' + data.key);
+    if (!host) return;
+    for (const el of [host, ...host.querySelectorAll('div')]) {
+      const oy = getComputedStyle(el).overflowY;
+      if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight + 4) el.scrollTop = el.scrollHeight;
+    }
+  };
+  setTimeout(go, 60); setTimeout(go, 400);
+}
+"""
+
+_autoscroll = st.components.v2.component("clarum_autoscroll", js=_AUTOSCROLL_JS)
+
+
+def autoscroll(container_key: str, length: int) -> None:
+    _autoscroll(data={"key": container_key, "n": length}, key=f"autoscroll_{container_key}")
+
+
+# ---- rotating poem lines: erase, then type the next one, every 10 seconds -----------------------
+
+_QUOTE_CSS = f"""
+.cl-q {{ font-family: "Anthropic Serif", "Source Serif 4", Georgia, serif; text-transform: lowercase; color: {INK};
+  min-height: 1.7em; margin: .1rem 0 0 0; font-size: 1.05rem; line-height: 1.6; }}
+.cl-q .t {{ font-style: italic; }}
+.cl-q .a {{ font-style: normal; font-size: .8rem; letter-spacing: .04em; margin-left: .6rem; color: {ACCENT};
+  transition: opacity .4s; }}
+.cl-q .c {{ display: inline-block; width: 1px; height: 1.05em; margin-left: 2px; vertical-align: -.15em; background: {INK};
+  animation: clblink 1s steps(1) infinite; }}
+@keyframes clblink {{ 50% {{ opacity: 0; }} }}
+"""
+
+_QUOTE_JS = """
+export default function(component) {
+  const { data, parentElement } = component;
+  if (parentElement.__clq) return parentElement.__clq;          // already running: survive reruns without restarting
+  const root = document.createElement('div'); root.className = 'cl-q';
+  const t = document.createElement('span'); t.className = 't';
+  const c = document.createElement('span'); c.className = 'c';
+  const a = document.createElement('span'); a.className = 'a';
+  root.append(t, c, a); parentElement.appendChild(root);
+
+  const quotes = data.quotes.slice();
+  for (let i = quotes.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [quotes[i], quotes[j]] = [quotes[j], quotes[i]]; }
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let idx = 0, timers = [];
+  const later = (fn, ms) => timers.push(setTimeout(fn, ms));
+  const type = (text, i, done) => { if (i > text.length) return done(); t.textContent = text.slice(0, i); later(() => type(text, i + 1, done), 38); };
+  const erase = (done) => { const s = t.textContent; if (!s.length) return done(); t.textContent = s.slice(0, -1); later(() => erase(done), 14); };
+  const show = () => {
+    const [text, attr] = quotes[idx % quotes.length]; idx++;
+    if (reduce) { t.textContent = text; a.textContent = attr; a.style.opacity = 1; later(show, data.every); return; }
+    a.style.opacity = 0;
+    erase(() => type(text, 0, () => { a.textContent = attr; a.style.opacity = 1; later(() => { a.style.opacity = 0; later(show, 400); }, data.every); }));
+  };
+  show();
+  parentElement.__clq = () => { timers.forEach(clearTimeout); parentElement.__clq = null; };
+  return parentElement.__clq;
+}
+"""
+
+_rotating_quote = st.components.v2.component("clarum_quote", css=_QUOTE_CSS, js=_QUOTE_JS)
+
+
+def rotating_quote(quotes: list[tuple[str, str]], every_ms: int = 10000) -> None:
+    _rotating_quote(data={"quotes": [list(q) for q in quotes], "every": every_ms}, key="quote")

@@ -157,9 +157,19 @@ def map_session(s) -> list[str]:
     user = (f"<existing_entities>\n{json.dumps(known)}\n</existing_entities>\n\n"
             f"<workflow name=\"{s.workflow.meta.name}\">\n{s.workflow.meta.purpose}\n</workflow>\n\n"
             f"<elements>\n{json.dumps(_element_brief(s.workflow))}\n</elements>")
-    out = _llm(s).call(purpose="ontology", system=prompts.ONTOLOGY_SYSTEM, user=user, schema=prompts.ONTOLOGY_SCHEMA)
+    from .engine import trace_call
+
+    llm = _llm(s)
+    out = llm.call(purpose="ontology", system=prompts.ONTOLOGY_SYSTEM, user=user, schema=prompts.ONTOLOGY_SCHEMA)
+    trace_call(s, llm, "map rulebook to business assets")
+    before = set(o.entities)
     notes = merge(o, s.id, s.workflow.meta.name, workflow_elements(s.workflow), out)
     save(o)
+    mine = o.links_for(s.id)
+    ents = sorted({l.entity_id for l in mine})
+    s.trace("action", "update shared ontology", [f"{len(mine)} links to {len(ents)} assets"]
+            + [f"{'+' if e not in before else '='} asset {e}" + (f" (shared by {len(o.rulebooks_for(e))} rulebooks)" if len(o.rulebooks_for(e)) > 1 else "")
+               for e in ents[:6]] + ([f"{len(notes)} refused" ] if notes else []))
     return notes
 
 

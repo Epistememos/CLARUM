@@ -92,6 +92,7 @@ class LLM:
         self.ledger = ledger
         key = project_api_key()
         self.client = anthropic.Anthropic(api_key=key) if key else anthropic.Anthropic()
+        self.last_thinking = ""  # summarized reasoning of the last call, shown as a trace
 
     def call(
         self,
@@ -116,6 +117,7 @@ class LLM:
             max_tokens=max_tokens,
             system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
             output_config={"effort": self.settings.effort},
+            thinking={"type": "adaptive", "display": "summarized"},
         )
         if schema is not None:
             kwargs["output_config"]["format"] = {"type": "json_schema", "schema": schema}
@@ -128,6 +130,7 @@ class LLM:
         messages: list = [{"role": "user", "content": user}]
         started = time.time()
         text_parts: list[str] = []
+        thinking_parts: list[str] = []
         for _ in range(4):  # web search may pause a long turn
             try:
                 if "betas" in kwargs:
@@ -156,11 +159,13 @@ class LLM:
             if resp.stop_reason == "max_tokens":
                 raise LLMError("The model's answer was cut off (max_tokens). Try again or lower the effort.")
             text_parts += [b.text for b in resp.content if b.type == "text"]
+            thinking_parts += [b.thinking for b in resp.content if b.type == "thinking" and getattr(b, "thinking", "")]
             if resp.stop_reason == "pause_turn":
                 messages = [messages[0], {"role": "assistant", "content": resp.content}]
                 continue
             break
 
+        self.last_thinking = "\n".join(thinking_parts).strip()
         text = "".join(text_parts) if schema is None else (text_parts[-1] if text_parts else "")
         try:
             return extract_json(text)

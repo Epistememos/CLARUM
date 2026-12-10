@@ -1,10 +1,12 @@
 # CLARUM screenshots: a tour of the app
 
-These screenshots come from the running app, using two demo sessions built from the expense-report example in
-the tests (`scripts/demo_sessions.py`). The demo conversations were written by hand to show the flow. Only the
-asset mapping in the graph screenshots came from a real model call (Haiku 5.5, about $0.001).
+These screenshots come from the running app. Most use two demo sessions built from the expense-report example in
+the tests (`scripts/demo_sessions.py`); their conversations were written by hand to show the flow, and only the
+asset mapping in the graph screenshots came from a real model call (Haiku 5.5, about $0.001). The chat screenshot
+is a short session run against the real API (Haiku 5.5, $0.005), so its steps are what the app actually did.
 
-To regenerate them:
+To regenerate them (2x resolution, 1440×1280 window; the chat shot falls back to the expense demo if the live
+session is not there):
 
 ```powershell
 .venv\Scripts\python scripts\demo_sessions.py
@@ -14,7 +16,8 @@ To regenerate them:
 
 Design: deep brown-black background (`#0F0700`), warm off-white text (`#EFE8DC`; no pure white or pure black
 anywhere), one light rose accent (`#E8A1AC`), lowercase everywhere, Anthropic Sans and Serif with open
-fallbacks (Inter, Source Serif 4), and white line-art roses.
+fallbacks (Inter, Source Serif 4), a monospace chat transcript, and pen-and-ink line art: trailing ivy and a flame
+lily.
 
 ---
 
@@ -39,8 +42,8 @@ fallbacks (Inter, Source Serif 4), and white line-art roses.
   - Further down: *mask personal data*, *web search*, *refusal fallback*.
 
 **Main area**
-- **Title**, then the quote and the **phase trail** (*describe / clarify / best practices / test / done*), with
-  the current phase in rose.
+- **Title**, then a line from a poem (a new one every 10 seconds, erased and typed out again) and the **phase
+  trail** (*describe / clarify / best practices / test / done*), with the current phase in rose.
 - **One menu**: *chat · rulebook · checklist · tests · graph · code · log*. The chat is part of the menu, and the
   selected tab stays selected when you click buttons, switch workflows or run actions.
 - **Chat, empty**: write everything you know about the workflow in your own words.
@@ -51,12 +54,19 @@ fallbacks (Inter, Source Serif 4), and white line-art roses.
 
 ![chat](02_chat.png)
 
-- **you**: the expert's description.
-- **clarum** (rose label): a short acknowledgement of what changed in the rulebook, then **one question**.
-  Here it asks about a boundary: is *exactly* 200 EUR flagged? "200 or more" and "above 200" give different
-  code, so it has to ask.
-- **Why it asks** (italic, above the buttons). Clarum always explains its question.
-- **Answer buttons**: one click. You can always type a free answer in the box below instead.
+The chat reads like a terminal transcript, so you see what Clarum did between your answer and its next question:
+- **`>` in a grey box**: your message. Here the expert says the 2% tolerance is measured against the purchase
+  order amount.
+- **grey dot, *thinking***: the model call, with the model, tokens in and out, cost and time.
+- **green dot, *update rulebook***: the new version (v2 → v3) and every element that changed (`~` changed,
+  `+` added, `-` removed).
+- **green dot, *run checks***: the checklist, recomputed by code: how many items still block, and the first ones.
+- **white dot**: what Clarum tells you, then **one question**. Here it asks about a boundary: is an invoice
+  *exactly* 2% above the order still a match? "up to 2%" and "less than 2%" give different code, so it has to ask.
+- **`⎿` line**: why it asks. Clarum always explains its question.
+- **Numbered answers**: one click. You can always type a free answer in the box below instead.
+
+When the guardrails refuse a change, a rose dot says which and why.
 
 ---
 
@@ -80,8 +90,8 @@ The readable rulebook, rewritten after every answer:
 ![checklist](04_checklist.png)
 
 - **Checked by code, not by the model.** The interview cannot end while anything is *blocking*.
-- Here, one blocking item: `flag_entertainment` is Clarum's *assumption* (inferred) and must be confirmed. That is
-  what the pending question in the chat asks.
+- Here, one blocking item: `flag_entertainment` is Clarum's *assumption* (inferred) and must be confirmed, so
+  Clarum's next question asks the expert about it.
 - The checklist also catches:
   - **gaps**: a case where no rule applies, shown with an example.
   - **overlaps**: two rules apply when only one may.
@@ -221,7 +231,7 @@ audit (FY2026)**. It had 92 messages, 31 versions of the rulebook and 14 approve
 
 | | |
 |---|---|
-| ![real chat](real_chat.png) | **Chat**: the end of the interview. Clarum asked about rule *order* (scope check before the auditor-conflict check), then the test round was reviewed and approved. |
+| ![real chat](real_chat.png) | **Chat**: the end of the interview. Clarum asked about rule *order* (scope check before the auditor-conflict check), then the test round was reviewed and approved. This session predates the trace steps, so the chat rebuilds its *update rulebook* steps from the change log. |
 | ![real rulebook](real_rulebook.png) | **Rulebook**: ledger accounts 6400–6475, a sample-based audit summary, model version 31. |
 | ![real checklist](real_checklist.png) | **Checklist**: nothing blocks. One warning: `posting_date` is collected but no rule uses it. |
 | ![real tests](real_tests.png) | **Tests**: the round caught a real logic error. An account just outside the audited range (6476) was being approved. It was fixed with the expert before approval. |

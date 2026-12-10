@@ -15,15 +15,20 @@ from playwright.sync_api import sync_playwright
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8502"
 REAL = sys.argv[2] if len(sys.argv) > 2 else None  # optional: id of a real session to capture too
-OUT = Path(__file__).resolve().parent.parent / "docs" / "screenshots"
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "docs" / "screenshots"
+# the chat shot uses a short session recorded with a real model call (it shows the trace steps); without it, the demo
+CHAT = "demo_live" if (ROOT / "data" / "sessions" / "demo_live.json").exists() else "demo_interview"
+W, H = 1440, 1280
 RECORD = {"amount": "250.00", "has_receipt": "yes", "category": "entertainment",
           "expense_date": "2025-03-01", "submission_date": "2025-03-12"}
 
 
 def open_app(browser, session: str | None = None):
-    page = browser.new_page(viewport={"width": 1600, "height": 1000}, device_scale_factor=1)
+    # 2x pixels: stays sharp when GitHub shrinks it; reduced motion: the rotating quote is shown whole, never mid-typing
+    page = browser.new_page(viewport={"width": W, "height": H}, device_scale_factor=2, reduced_motion="reduce")
     page.goto(BASE + (f"/?session={session}" if session else "/"))
-    page.get_by_text("rose is a rose", exact=False).first.wait_for(timeout=30000)
+    page.locator("h2").first.wait_for(timeout=30000)
     page.wait_for_timeout(2500)  # fonts, svg, graph layout
     return page
 
@@ -35,7 +40,7 @@ def tab(page, name: str):
 
 def shot(page, name: str):
     OUT.mkdir(parents=True, exist_ok=True)
-    page.mouse.move(5, 995)  # no hover effects in the picture
+    page.mouse.move(5, H - 5)  # no hover effects in the picture
     page.wait_for_timeout(300)
     page.screenshot(path=str(OUT / f"{name}.png"))
     print("saved", name)
@@ -56,8 +61,11 @@ with sync_playwright() as p:
     shot(page, "01_new_workflow")
     page.close()
 
-    page = open_app(browser, "demo_interview")
+    page = open_app(browser, CHAT)
     shot(page, "02_chat")
+    page.close()
+
+    page = open_app(browser, "demo_interview")
     tab(page, "rulebook")
     shot(page, "03_rulebook")
     tab(page, "checklist")

@@ -130,3 +130,7 @@ def test_full_flow_with_fake_llm(monkeypatch):
     assert s.test_runs and s.test_runs[0].cases
     testing.approve_round(s)
     assert s.phase == "complete" and s.workflow.tests
+    kinds = {m.kind for m in s.transcript if m.role == "trace"}
+    assert {"thought", "action", "check"} <= kinds
+    titles = [m.text for m in s.transcript if m.role == "trace"]
+    assert "update rulebook" in titles and "run checks" in titles and "save regression suite" in titles

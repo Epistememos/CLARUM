@@ -86,3 +86,9 @@ def test_threshold_on_derived_date_value_is_covered():
     issues, stats = analysis.analyze(expense_workflow())
     assert stats["fired"]["reject_late"] > 0
     assert not any(i.code == "never_fires" for i in issues), [i.message for i in issues]
+
+
+def test_null_source_fields_are_accepted():
+    from clarum.ir import InputField
+    i = InputField(id="x", type="integer", source={"origin": "expert", "quote": None, "url": None})
+    assert i.source.url == "" and i.source.quote == ""

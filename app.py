@@ -15,7 +15,8 @@ from clarum.config import PRICES, ROOT
 from clarum.ir import CERTAINTY_HELP
 from clarum.llm import BudgetExceeded, LLMError
 from clarum.render import rulebook_markdown
-from clarum.ui_components import force_graph, session_list
+from clarum.quotes import QUOTES
+from clarum.ui_components import autoscroll, force_graph, rotating_quote, session_list
 
 st.set_page_config(page_title="clarum", layout="wide", initial_sidebar_state="expanded")
 
@@ -23,7 +24,8 @@ INK, BG, ROSE = art.INK, art.BG, art.ROSE  # off-white, brown-black, light rose:
 PANEL, DIM = "#1F160D", "#BDB4A6"
 SANS = '"Anthropic Sans", "Inter", "Segoe UI", sans-serif'
 SERIF = '"Anthropic Serif", "Source Serif 4", Georgia, serif'
-QUOTE = ("rose is a rose is a rose is a rose.", "gertrude stein, “sacred emily”, 1913")
+MONO = '"Anthropic Mono", "Cascadia Mono", "Cascadia Code", Consolas, "JetBrains Mono", monospace'
+GREEN, GREY = "#7FB77E", "#8C8275"  # trace dots: green = done, grey = thought / note'
 TABS = ["chat", "rulebook", "checklist", "tests", "graph", "code", "log"]
 PHASES = ["intake", "clarify", "best_practices", "testing", "complete"]
 PHASE_LABEL = {"intake": "describe", "clarify": "clarify", "best_practices": "best practices",
@@ -47,11 +49,32 @@ header[data-testid="stHeader"] {{ background: transparent; }}
 [data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primary"] * {{ color: {BG} !important; }}
 [data-testid="stSidebarHeader"] {{ height: 1rem; padding: 0; }}
 .block-container {{ padding-top: 2.2rem; }}
-/* chat like claude: your messages in a soft bubble, clarum's as plain text, notes dimmed. no outlines */
-.cl-msg {{ margin: .3rem 0 1.2rem 0; line-height: 1.6; }}
-.cl-msg.expert {{ background: {PANEL}; border-radius: 14px; padding: .65rem .95rem; margin-left: 12%; }}
-.cl-msg.system {{ font-style: italic; color: {DIM}; font-size: .92rem; }}
-.cl-msg.system .cl-label {{ display: none; }}
+/* chat as a terminal transcript (claude code style): > prompt, dots for replies, thoughts and actions, ⎿ results */
+.cc-log, .cc-log * {{ font-family: {MONO} !important; }}
+.cc-log, .cc-log *, .cc-why, .st-key-cc_opts p, [data-testid="stChatInput"] textarea {{ font-weight: 300 !important;
+  -webkit-font-smoothing: antialiased; font-variation-settings: "wght" 300; }}
+.cc-row {{ display: flex; gap: .75rem; margin: 0 0 .9rem 0; font-size: .84rem; line-height: 1.65; color: {INK}; }}
+.cc-dot {{ flex: 0 0 .8rem; font-size: .8rem; }}
+.cc-dot.say {{ color: {INK}; }} .cc-dot.thought, .cc-dot.note {{ color: {GREY}; }}
+.cc-dot.action, .cc-dot.check {{ color: {GREEN}; }} .cc-dot.error {{ color: {ROSE}; }}
+.cc-body {{ flex: 1; min-width: 0; overflow-wrap: anywhere; }}
+.cc-user {{ background: {PANEL}; border-radius: 6px; padding: .45rem .75rem; color: {DIM}; }}
+.cc-user .cc-gt {{ flex: 0 0 .8rem; color: {GREY}; }}
+.cc-title.thought {{ color: {GREY}; font-style: italic; }}
+.cc-out {{ color: {GREY}; white-space: pre-wrap; }}
+.cc-out.thought {{ font-style: italic; }}
+.cc-note {{ color: {GREY}; }}
+.cc-log code {{ background: transparent !important; color: {ROSE} !important; padding: 0 !important; font-size: .84rem !important; }}
+.cc-why {{ font-family: {MONO} !important; font-size: .82rem; color: {GREY}; margin: 0 0 .3rem 1.55rem; }}
+.st-key-cc_opts {{ gap: 0 !important; margin-left: 1.2rem; }}
+.st-key-cc_opts button {{ justify-content: flex-start !important; background: transparent !important; border: none !important;
+  padding: .1rem .55rem !important; min-height: 0 !important; }}
+.st-key-cc_opts button > div, .st-key-cc_opts button [data-testid="stMarkdownContainer"] {{ justify-content: flex-start !important;
+  width: 100%; text-align: left !important; }}
+.st-key-cc_opts button p {{ font-family: {MONO} !important; font-size: .84rem !important; color: {INK}; }}
+.st-key-cc_opts button:hover {{ background: {PANEL} !important; }}
+.st-key-cc_opts button:hover p {{ color: {GREEN} !important; }}
+[data-testid="stChatInput"] textarea {{ font-family: {MONO} !important; font-size: .86rem !important; }}
 .cl-label {{ letter-spacing: .08em; font-size: .85rem; display: block; margin-bottom: .15rem; }}
 .cl-label.clarum {{ color: {ROSE}; }}
 .cl-phase {{ letter-spacing: .04em; font-size: .92rem; color: {DIM}; margin-top: .35rem; }}
@@ -232,7 +255,7 @@ with st.sidebar:
         if s.transcript and cfg.model_dump() != before:
             storage.save(s)  # only when a setting really changed: viewing never reorders the list
     st.caption("right-click a workflow for re-check, skip phase and export.")
-    show(art.rose_vine("62%"))
+    show(art.ivy_hanging("70%"))
 
 
 # ---- header ----------------------------------------------------------------------------------
@@ -240,10 +263,10 @@ with st.sidebar:
 title = storage.display_title(s) if s.transcript else "new workflow"
 now = PHASE_LABEL[s.phase]
 trail = " &nbsp;/&nbsp; ".join(f"<span class='now'>{PHASE_LABEL[p]}</span>" if PHASE_LABEL[p] == now else PHASE_LABEL[p] for p in PHASES)
-st.markdown(f"<h2 style='margin:0'>{html.escape(title)}</h2>"
-            f"<p class='cl-quote'>{QUOTE[0]}<span>{QUOTE[1]}</span></p>"
-            f"<div class='cl-phase'>{trail}</div>", unsafe_allow_html=True)
-show(art.divider("100%"))
+st.markdown(f"<h2 style='margin:0'>{html.escape(title)}</h2>", unsafe_allow_html=True)
+rotating_quote(QUOTES)  # a random line from a poet, erased and rewritten every 10 seconds
+st.markdown(f"<div class='cl-phase'>{trail}</div>", unsafe_allow_html=True)
+show(art.ivy_divider("100%"))
 
 files = st.session_state.get("exports")
 if files and st.session_state.get("exports_for") == s.id:
@@ -256,6 +279,46 @@ if files and st.session_state.get("exports_for") == s.id:
         if e4.button("close", width="stretch"):
             st.session_state.pop("exports", None)
             st.rerun()
+
+
+# ---- transcript --------------------------------------------------------------------------------
+
+def legacy_traces(s: engine.Session) -> list:
+    """Sessions recorded before traces existed: rebuild the rulebook-update steps from the change log."""
+    by_turn: dict[int, list] = {}
+    for c in s.changelog:
+        by_turn.setdefault(c.turn, []).append(c)
+    out, done = [], set()
+    for m in s.transcript:
+        t = m.turn
+        if m.role != "expert" and t in by_turn and t not in done:
+            done.add(t)
+            entries = by_turn[t]
+            sym = lambda c: "-" if c.op == "delete" else ("+" if c.before is None else "~")  # noqa: E731
+            lines = [f"v{entries[0].version - 1} -> v{entries[-1].version} · {len(entries)} change" + ("s" if len(entries) > 1 else "")]
+            lines += [f"{sym(c)} {c.kind} {c.id}" for c in entries[:6]] + ([f"... {len(entries) - 6} more"] if len(entries) > 6 else [])
+            out.append(engine.Message(role="trace", kind="action", text="update rulebook", detail=lines, turn=t))
+        out.append(m)
+    return out
+
+
+def transcript_html(s: engine.Session) -> str:
+    msgs = s.transcript if any(m.role == "trace" for m in s.transcript) else legacy_traces(s)
+    rows = []
+    for m in msgs:
+        if m.role == "expert":
+            rows.append(f"<div class='cc-row cc-user'><span class='cc-gt'>&gt;</span><div class='cc-body'>{md_html(m.text)}</div></div>")
+        elif m.role == "clarum":
+            rows.append(f"<div class='cc-row'><span class='cc-dot say'>●</span><div class='cc-body'>{md_html(m.text)}</div></div>")
+        elif m.role == "system":
+            rows.append(f"<div class='cc-row'><span class='cc-dot note'>●</span><div class='cc-body cc-note'>{md_html(m.text)}</div></div>")
+        else:
+            kind = m.kind or "action"
+            out = "".join(f"<div class='cc-out {kind}'>{'⎿' if i == 0 else '&nbsp;'}&nbsp; {html.escape(line)}</div>"
+                          for i, line in enumerate(m.detail))
+            rows.append(f"<div class='cc-row'><span class='cc-dot {kind}'>●</span><div class='cc-body'>"
+                        f"<span class='cc-title {kind}'>{html.escape(m.text)}</span>{out}</div></div>")
+    return "<div class='cc-log'>" + "".join(rows) + "</div>"
 
 
 # ---- graph helpers ---------------------------------------------------------------------------
@@ -304,27 +367,26 @@ tabs = st.tabs(TABS, key="view")
 with tabs[0]:  # chat
     _, mid, _ = st.columns([1, 8, 1])
     with mid:
-        box = st.container(height=500, border=False)
+        box = st.container(height=520, border=False, key="cc_log")
         with box:
             if not s.transcript:
-                show(art.sprig("84px", "margin:2rem 0 1rem 0"))
+                show(art.flame_lily("100px", "margin:1.5rem 0 1rem 0"))
                 st.markdown(
-                    "<p style='text-align:center;font-style:italic'>describe the workflow in your own words: what starts it, "
+                    "<div class='cc-log' style='text-align:center;color:#8C8275'>describe the workflow in your own words: what starts it, "
                     "what you check, the thresholds, what you decide and what happens next.<br>write everything you know. "
-                    "i will ask one question at a time until nothing is left to interpretation.</p>", unsafe_allow_html=True)
-            for m in s.transcript:
-                label = {"expert": "you", "clarum": "clarum", "system": "note"}[m.role]
-                st.markdown(f"<div class='cl-msg {m.role}'><span class='cl-label {m.role}'>{label}</span>{md_html(m.text)}</div>",
-                            unsafe_allow_html=True)
+                    "i will ask one question at a time until nothing is left to interpretation.</div>", unsafe_allow_html=True)
+            else:
+                st.markdown(transcript_html(s), unsafe_allow_html=True)
+        autoscroll("cc_log", len(s.transcript))
         q = s.question
         if q:
             if q.why:
-                st.caption(q.why)
+                st.markdown(f"<div class='cc-why'>⎿&nbsp; {html.escape(q.why)}</div>", unsafe_allow_html=True)
             if q.options:
-                cols = st.columns(min(len(q.options), 3))
-                for k, opt in enumerate(q.options):
-                    if cols[k % len(cols)].button(opt, key=f"opt_{s.turn}_{k}", width="stretch"):
-                        act(engine.handle_expert_message, s, opt)
+                with st.container(key="cc_opts"):
+                    for k, opt in enumerate(q.options):
+                        if st.button(f"{k + 1}. {opt}", key=f"opt_{s.turn}_{k}", width="stretch"):
+                            act(engine.handle_expert_message, s, opt)
         if s.phase == "best_practices" and q is None:
             if st.button("look for best practices i did not mention", type="primary", width="stretch"):
                 act(engine.start_best_practices, s, spinner="searching...")

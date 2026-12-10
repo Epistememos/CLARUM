@@ -13,7 +13,8 @@ from __future__ import annotations
 import json
 
 from . import compiler, prompts
-from .engine import Question, Session, TestRun, _dialogue, _llm, _model_json, interviewer_turn, refresh_analysis
+from .engine import (Question, Session, TestRun, _dialogue, _llm, _model_json, interviewer_turn, refresh_analysis,
+                     trace_call)
 from .ir import TestCase
 from .render import rulebook_markdown
 
@@ -48,6 +49,7 @@ def _tester_cases(s: Session, extra: str = "") -> list[dict]:
         user += f"\n\n<request>\n{extra}\n</request>"
     out = llm.call(purpose="tester", system=prompts.TESTER_SYSTEM, user=user, schema=prompts.TESTER_SCHEMA,
                    model=s.settings.tester_model)
+    trace_call(s, llm, "tester reads only the rulebook" if not extra else "tester targets uncovered rules")
     cases = []
     for raw in out.get("cases", []):
         cases.append({
@@ -67,6 +69,10 @@ def run_test_round(s: Session) -> None:
     n = len(s.test_runs) + 1
     cases = _tester_cases(s)
     _execute(s, cases)
+    kinds = {}
+    for c in cases:
+        kinds[c["kind"]] = kinds.get(c["kind"], 0) + 1
+    s.trace("action", "write test cases", [f"{len(cases)} cases: " + ", ".join(f"{v} {k.replace('_', ' ')}" for k, v in kinds.items())])
 
     fired = {rid for c in cases for rid in c["fired"]}
     missing = [rid for rid in all_rule_ids(s) if rid not in fired]
@@ -80,6 +86,8 @@ def run_test_round(s: Session) -> None:
 
     for i, c in enumerate(cases, 1):
         c["name"] = f"R{n}.{i:02d} {c['name']}"
+    fired_now, untested_now = coverage_of(s, cases)
+    s.trace("check", "compile and run the cases", [f"{len(cases)} cases · {len(fired_now)} of {len(fired_now) + len(untested_now)} rules exercised"])
 
     # the interviewer judges against the expert's intent
     llm = _llm(s)
@@ -89,6 +97,7 @@ def run_test_round(s: Session) -> None:
             f"<expert_transcript>\n{_dialogue(s, 40)}\n</expert_transcript>\n\n"
             f"<cases>\n{json.dumps(brief, default=str)}\n</cases>")
     out = llm.call(purpose="judge", system=prompts.JUDGE_SYSTEM, user=user, schema=prompts.JUDGE_SCHEMA)
+    trace_call(s, llm, "judge against your intent")
     verdicts = {v["case"]: v for v in out.get("verdicts", [])}
     for c in cases:
         v = verdicts.get(c["name"], {})
@@ -104,6 +113,10 @@ def run_test_round(s: Session) -> None:
         c["review"] = "open" if c["verdict"] != "agree" else "ok"
 
     s.test_runs.append(TestRun(round=n, cases=cases, summary=out.get("summary", "")))
+    by_verdict = {}
+    for c in cases:
+        by_verdict[c["verdict"]] = by_verdict.get(c["verdict"], 0) + 1
+    s.trace("action", "compare tester, code and intent", [" · ".join(f"{v} {k.replace('_', ' ')}" for k, v in by_verdict.items())])
     s.review_queue = [c["name"] for c in cases if c["review"] == "open"]
     agreed = len(cases) - len(s.review_queue)
     s.say(f"Test round {n}: {len(cases)} cases, {agreed} agreed, {len(s.review_queue)} to review with you. "
@@ -198,6 +211,7 @@ def approve_round(s: Session) -> None:
                               covers=c.get("fired", []), note=c.get("expert_answer", "")))
     s.workflow.tests = tests
     s.workflow.version += 1
+    s.trace("action", "save regression suite", [f"{len(tests)} tests · model v{s.workflow.version}"])
     s.question = None
     s.review_queue = []
     s.phase = "complete"
