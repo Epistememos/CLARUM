@@ -2,8 +2,9 @@
 
 * session_list: Claude-style list of workflows. Click opens; right-click opens a menu
   (re-check / skip phase / export).
-* force_graph: Obsidian-style force-directed graph (drag, zoom, hover highlights neighbours,
-  click selects a node).
+* force_graph: Obsidian-style 3D force-directed graph (drag to turn, drag a node to move it,
+  scroll to zoom, hover highlights neighbours, click selects a node). Drawn on a canvas with
+  its own small perspective projection, so no 3D library is needed.
 
 All text coming from sessions or the model is inserted with textContent / canvas fillText,
 never as HTML.
@@ -121,6 +122,7 @@ export default function(component) {
   if (prev) prev.remove();
 
   const C = data.colors, H = data.height || 560, dpr = window.devicePixelRatio || 1;
+  const still = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const wrap = document.createElement('div'); wrap.className = 'cl-graph';
   const canvas = document.createElement('canvas'); wrap.appendChild(canvas);
   parentElement.appendChild(wrap);
@@ -133,6 +135,7 @@ export default function(component) {
   };
   resize();
 
+  // ---- graph and a 3D force layout ----
   const nodes = data.nodes.map(n => ({ ...n }));
   const idx = new Map(nodes.map((n, i) => [n.id, i]));
   const links = data.links.filter(l => idx.has(l.source) && idx.has(l.target) && l.source !== l.target)
@@ -140,122 +143,183 @@ export default function(component) {
   nodes.forEach(n => { n.deg = 0; n.nb = new Set(); });
   links.forEach(l => { nodes[l.s].deg++; nodes[l.t].deg++; nodes[l.s].nb.add(l.t); nodes[l.t].nb.add(l.s); });
   const hash = (s) => { let x = 2166136261; for (const c of s) { x ^= c.charCodeAt(0); x = Math.imul(x, 16777619); } return (x >>> 0) / 4294967295; };
-  nodes.forEach(n => {
-    const a = hash(n.id) * 6.283, r = 40 + hash(n.id + '~') * 220;
-    n.x = Math.cos(a) * r; n.y = Math.sin(a) * r; n.vx = 0; n.vy = 0;
-    n.r = n.kind === 'entity' ? 6 + Math.min(10, n.deg * 0.7) : n.kind === 'rulebook' ? 7 : 2.5 + Math.min(4, Math.sqrt(n.deg) * 1.1);
+  const asset = (n) => n.kind === 'entity' || n.kind === 'category';
+  const big = (n) => asset(n) || n.kind === 'rulebook';
+  nodes.forEach(n => {  // stable start on a sphere, from the id: the same graph always settles the same way
+    const th = hash(n.id) * 6.283, ph = Math.acos(2 * hash(n.id + '~') - 1), r = 40 + hash(n.id + '#') * 200;
+    n.x = r * Math.sin(ph) * Math.cos(th); n.y = r * Math.sin(ph) * Math.sin(th); n.z = r * Math.cos(ph);
+    n.vx = n.vy = n.vz = 0;
+    n.r = n.kind === 'category' ? 9 + Math.min(9, n.deg * 0.8) : n.kind === 'entity' ? 6 + Math.min(8, n.deg * 0.6)
+        : n.kind === 'rulebook' ? 7 : 2.5 + Math.min(4, Math.sqrt(n.deg) * 1.1);
   });
 
-  let alpha = 1, drag = null, hover = null, k = 1, tx = 0, ty = 0, raf = 0;
+  let alpha = 1, drag = null, dragZ = 0, hover = null, raf = 0, dirty = true, auto = !still;
   const tick = () => {
     const N = nodes.length;
     for (let i = 0; i < N; i++) {
       const a = nodes[i];
       for (let j = i + 1; j < N; j++) {
         const b = nodes[j];
-        let dx = a.x - b.x, dy = a.y - b.y, d2 = dx * dx + dy * dy + 0.01;
-        if (d2 > 360000) continue;
-        const d = Math.sqrt(d2), f = ((a.kind === 'entity' || b.kind === 'entity') ? 2600 : 1300) / d2 * alpha;
-        dx /= d; dy /= d; a.vx += dx * f; a.vy += dy * f; b.vx -= dx * f; b.vy -= dy * f;
+        let dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z;
+        const d2 = dx * dx + dy * dy + dz * dz + 0.01;
+        if (d2 > 640000) continue;
+        const d = Math.sqrt(d2), f = ((asset(a) || asset(b)) ? 4200 : 2000) / d2 * alpha;  // 3D needs more push than 2D
+        dx /= d; dy /= d; dz /= d;
+        a.vx += dx * f; a.vy += dy * f; a.vz += dz * f; b.vx -= dx * f; b.vy -= dy * f; b.vz -= dz * f;
       }
     }
     for (const l of links) {
       const a = nodes[l.s], b = nodes[l.t];
-      const dx = b.x - a.x, dy = b.y - a.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
-      const rest = (a.kind === 'entity' || b.kind === 'entity') ? 95 : 55, f = 0.05 * alpha * (d - rest) / d;
-      a.vx += dx * f; a.vy += dy * f; b.vx -= dx * f; b.vy -= dy * f;
+      const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
+      const rest = l.type === 'kind_of' ? 90 : (asset(a) || asset(b)) ? 110 : 60, f = 0.05 * alpha * (d - rest) / d;
+      a.vx += dx * f; a.vy += dy * f; a.vz += dz * f; b.vx -= dx * f; b.vy -= dy * f; b.vz -= dz * f;
     }
     for (const n of nodes) {
-      n.vx -= n.x * 0.003 * alpha; n.vy -= n.y * 0.003 * alpha;
-      if (n === drag) { n.vx = 0; n.vy = 0; continue; }
-      n.vx *= 0.55; n.vy *= 0.55; n.x += n.vx; n.y += n.vy;
+      n.vx -= n.x * 0.002 * alpha; n.vy -= n.y * 0.002 * alpha; n.vz -= n.z * 0.002 * alpha;
+      if (n === drag) { n.vx = n.vy = n.vz = 0; continue; }
+      n.vx *= 0.55; n.vy *= 0.55; n.vz *= 0.55; n.x += n.vx; n.y += n.vy; n.z += n.vz;
     }
     alpha *= 0.985;
   };
   for (let i = 0; i < 320; i++) tick();
 
+  // ---- camera: turn (yaw, pitch) around the graph's centre, perspective, zoom and pan in screen space ----
+  const YAW = 0.6, PITCH = -0.32;
+  let yaw = YAW, pitch = PITCH, zoom = 1, tx = 0, ty = 0, cx = 0, cy = 0, cz = 0, R = 200, D = 640;
   const fit = () => {
     if (!nodes.length) return;
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (const n of nodes) { x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x); y1 = Math.max(y1, n.y); }
-    k = Math.min(1.6, 0.9 * Math.min(W / (x1 - x0 + 160), H / (y1 - y0 + 60)));
-    tx = W / 2 - k * (x0 + x1) / 2; ty = H / 2 - k * (y0 + y1) / 2;
+    cx = cy = cz = 0;
+    for (const n of nodes) { cx += n.x; cy += n.y; cz += n.z; }
+    cx /= nodes.length; cy /= nodes.length; cz /= nodes.length;
+    // fit to where most nodes are (90th percentile), not to one straggler; the same whichever way it is turned
+    const dist = nodes.map(n => Math.hypot(n.x - cx, n.y - cy, n.z - cz)).sort((a, b) => a - b);
+    R = Math.max(60, dist[dist.length - 1]);
+    const R90 = Math.max(50, dist[Math.floor((dist.length - 1) * 0.9)]);
+    D = R * 3.2;
+    zoom = Math.min(W * 0.4, H * 0.45) / (R90 * 1.25);
+    tx = -Math.min(60, W * 0.05); ty = 0;  // a little left of centre: labels run to the right
   };
   fit();
 
+  let cyw, syw, cp, sp;
+  const project = () => {
+    cyw = Math.cos(yaw); syw = Math.sin(yaw); cp = Math.cos(pitch); sp = Math.sin(pitch);
+    for (const n of nodes) {
+      const x = n.x - cx, y = n.y - cy, z = n.z - cz;
+      const x1 = x * cyw + z * syw, z1 = -x * syw + z * cyw;
+      const y2 = y * cp - z1 * sp, z2 = y * sp + z1 * cp;
+      const f = D / Math.max(D + z2, 1);
+      n.sx = W / 2 + tx + x1 * f * zoom; n.sy = H / 2 + ty + y2 * f * zoom; n.sz = z2; n.sf = f;
+      n.rs = Math.max(1.2, n.r * f * zoom);
+      n.fade = 1 - 0.62 * Math.min(1, Math.max(0, (z2 + R) / (2 * R)));  // far side dimmer
+    }
+  };
+  const unproject = (sx, sy, z2) => {  // screen point at a given depth -> world position
+    const f = D / Math.max(D + z2, 1);
+    const x1 = (sx - W / 2 - tx) / (f * zoom), y2 = (sy - H / 2 - ty) / (f * zoom);
+    const y = y2 * cp + z2 * sp, z1 = -y2 * sp + z2 * cp;
+    return [x1 * cyw - z1 * syw + cx, y + cy, x1 * syw + z1 * cyw + cz];
+  };
+
+  // ---- drawing (far to near, so nearer nodes cover what is behind them) ----
   const draw = () => {
+    if (!wrap.isConnected || !wrap.clientWidth) return;  // hidden tab: nothing to paint
+    project();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.globalAlpha = 1; ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
-    ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * tx, dpr * ty);
     const fi = hover ? idx.get(hover.id) : -1;
+    ctx.setLineDash([]);
     for (const l of links) {
-      const on = fi < 0 || l.s === fi || l.t === fi;
-      ctx.globalAlpha = fi < 0 ? 0.28 : (on ? 0.85 : 0.05);
-      ctx.strokeStyle = (fi >= 0 && on) ? C.accent : C.ink;
-      ctx.lineWidth = (on && fi >= 0 ? 1.3 : 0.7) / k;
-      ctx.beginPath(); ctx.moveTo(nodes[l.s].x, nodes[l.s].y); ctx.lineTo(nodes[l.t].x, nodes[l.t].y); ctx.stroke();
+      const a = nodes[l.s], b = nodes[l.t], on = fi < 0 || l.s === fi || l.t === fi, fade = (a.fade + b.fade) / 2;
+      const kind = l.type === 'kind_of';
+      ctx.globalAlpha = fade * (fi < 0 ? (kind ? 0.55 : 0.26) : (on ? 0.9 : 0.04));
+      ctx.strokeStyle = (kind || (fi >= 0 && on)) ? C.accent : C.ink;
+      ctx.lineWidth = (fi >= 0 && on) ? 1.4 : (kind ? 1.1 : 0.7);
+      ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
     }
-    nodes.forEach((n, i) => {
-      const on = fi < 0 || i === fi || nodes[fi].nb.has(i);
-      ctx.globalAlpha = on ? 1 : 0.12;
+    const order = nodes.map((n, i) => i).sort((i, j) => nodes[j].sz - nodes[i].sz);
+    for (const i of order) {
+      const n = nodes[i], on = fi < 0 || i === fi || nodes[fi].nb.has(i), r = n.rs;
+      ctx.globalAlpha = n.fade * (on ? 1 : 0.1);
       ctx.setLineDash([]);
-      ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, 6.283);
-      if (n.kind === 'entity') { ctx.fillStyle = C.accent; ctx.fill(); }
-      else if (n.kind === 'rulebook') { ctx.fillStyle = C.bg; ctx.fill(); ctx.strokeStyle = C.ink; ctx.lineWidth = 1.6 / k; ctx.stroke(); }
-      else if (n.certainty === 'inferred') { ctx.fillStyle = C.bg; ctx.fill(); ctx.setLineDash([2 / k, 2 / k]); ctx.strokeStyle = C.accent; ctx.lineWidth = 1.2 / k; ctx.stroke(); }
-      else if (n.certainty === 'suggested') { ctx.fillStyle = C.bg; ctx.fill(); ctx.strokeStyle = C.accent; ctx.lineWidth = 1.4 / k; ctx.stroke(); }
+      ctx.beginPath(); ctx.arc(n.sx, n.sy, r, 0, 6.283);
+      if (n.kind === 'category') {  // a general category: the hub its kinds hang from, a rose disc in a soft glow
+        const g = ctx.createRadialGradient(n.sx, n.sy, r * 0.6, n.sx, n.sy, r * 2.8);
+        g.addColorStop(0, C.glow); g.addColorStop(1, 'rgba(232,161,172,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(n.sx, n.sy, r * 2.8, 0, 6.283); ctx.fill();
+        ctx.beginPath(); ctx.arc(n.sx, n.sy, r, 0, 6.283); ctx.fillStyle = C.accent; ctx.fill();
+      } else if (n.kind === 'entity') {
+        ctx.fillStyle = C.accent; ctx.fill();
+        if (n.shared > 1) { ctx.beginPath(); ctx.arc(n.sx, n.sy, r + 3.5, 0, 6.283); ctx.strokeStyle = C.accent; ctx.lineWidth = 1; ctx.stroke(); }
+      } else if (n.kind === 'rulebook') { ctx.fillStyle = C.bg; ctx.fill(); ctx.strokeStyle = C.ink; ctx.lineWidth = 1.6; ctx.stroke(); }
+      else if (n.certainty === 'inferred') { ctx.fillStyle = C.bg; ctx.fill(); ctx.setLineDash([2, 2]); ctx.strokeStyle = C.accent; ctx.lineWidth = 1.2; ctx.stroke(); }
+      else if (n.certainty === 'suggested') { ctx.fillStyle = C.bg; ctx.fill(); ctx.strokeStyle = C.accent; ctx.lineWidth = 1.4; ctx.stroke(); }
       else { ctx.globalAlpha *= (n.certainty === 'stated' ? 0.7 : 1); ctx.fillStyle = C.ink; ctx.fill(); }
-      if (n.kind === 'entity' && n.shared > 1) {
-        ctx.setLineDash([]); ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 3.5, 0, 6.283);
-        ctx.strokeStyle = C.accent; ctx.lineWidth = 1 / k; ctx.stroke();
+      if (big(n) || nodes.length <= 60 || zoom * n.sf > 1.4 || (fi >= 0 && on)) {  // small graphs: every label
+        ctx.globalAlpha = n.fade * (on ? (big(n) ? 1 : 0.85) : 0.1);
+        ctx.fillStyle = big(n) ? C.ink : C.dim;
+        ctx.font = `${n.kind === 'category' ? '500 13' : big(n) ? '12' : '10.5'}px Inter, "Segoe UI", sans-serif`;
+        ctx.fillText(n.label.toLowerCase(), n.sx + r + 4, n.sy + 4);
       }
-      const big = n.kind === 'entity' || n.kind === 'rulebook';
-      if (big || k > 1.25 || (fi >= 0 && on)) {
-        ctx.globalAlpha = on ? (big ? 1 : 0.85) : 0.1;
-        ctx.fillStyle = big ? C.ink : C.dim;
-        ctx.font = `${(big ? 12 : 10.5) / k}px Inter, "Segoe UI", sans-serif`;
-        ctx.fillText(n.label.toLowerCase(), n.x + n.r + 4 / k, n.y + 3.5 / k);
-      }
-    });
+    }
   };
 
-  const loop = () => { if (alpha > 0.02 || drag) { tick(); draw(); } raf = requestAnimationFrame(loop); };
-  draw(); raf = requestAnimationFrame(loop);
+  const loop = () => {
+    const spin = auto && !hover && !drag && !turn && !pan;
+    if (spin) yaw += 0.0018;
+    if (alpha > 0.02 || drag) tick();
+    if (spin || alpha > 0.02 || drag || dirty) { draw(); dirty = false; }
+    raf = requestAnimationFrame(loop);
+  };
 
-  const world = (ev) => { const r = canvas.getBoundingClientRect(); return [(ev.clientX - r.left - tx) / k, (ev.clientY - r.top - ty) / k]; };
+  // ---- interaction: drag background to turn, shift- or right-drag to pan, drag a node to move it ----
+  const at = (ev) => { const r = canvas.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; };
   const pick = (ev) => {
-    const [x, y] = world(ev);
-    let best = null, bd = Infinity;
-    for (const n of nodes) { const d = Math.hypot(n.x - x, n.y - y); if (d < n.r + 5 / k && d < bd) { best = n; bd = d; } }
+    const [mx, my] = at(ev);
+    let best = null;
+    for (const n of nodes) {
+      if (n.sx === undefined) continue;
+      if (Math.hypot(n.sx - mx, n.sy - my) < n.rs + 5 && (!best || n.sz < best.sz)) best = n;  // the nearest one wins
+    }
     return best;
   };
-  let pan = null, moved = false;
+  let turn = null, pan = null, moved = false;
+  canvas.oncontextmenu = (ev) => ev.preventDefault();
   canvas.onmousedown = (ev) => {
-    moved = false; const n = pick(ev);
-    if (n) { drag = n; alpha = Math.max(alpha, 0.3); } else { pan = [ev.clientX - tx, ev.clientY - ty]; }
+    moved = false;
+    const n = ev.button === 0 && !ev.shiftKey ? pick(ev) : null;
+    if (n) { drag = n; dragZ = n.sz; alpha = Math.max(alpha, 0.3); }
+    else if (ev.button === 2 || ev.shiftKey) pan = [ev.clientX - tx, ev.clientY - ty];
+    else turn = [ev.clientX, ev.clientY, yaw, pitch];
     canvas.style.cursor = 'grabbing';
   };
   canvas.onmousemove = (ev) => {
-    if (drag) { const [x, y] = world(ev); drag.x = x; drag.y = y; moved = true; draw(); return; }
-    if (pan) { tx = ev.clientX - pan[0]; ty = ev.clientY - pan[1]; moved = true; draw(); return; }
+    if (drag) { const [mx, my] = at(ev); [drag.x, drag.y, drag.z] = unproject(mx, my, dragZ); moved = true; dirty = true; return; }
+    if (turn) {
+      const dx = ev.clientX - turn[0], dy = ev.clientY - turn[1];
+      if (Math.abs(dx) + Math.abs(dy) > 2) { moved = true; auto = false; }  // you took the wheel: stop turning by itself
+      yaw = turn[2] + dx * 0.008; pitch = Math.max(-1.45, Math.min(1.45, turn[3] - dy * 0.008)); dirty = true; return;
+    }
+    if (pan) { tx = ev.clientX - pan[0]; ty = ev.clientY - pan[1]; moved = true; dirty = true; return; }
     const n = pick(ev);
-    if (n !== hover) { hover = n; canvas.style.cursor = n ? 'pointer' : 'grab'; draw(); }
+    if (n !== hover) { hover = n; canvas.style.cursor = n ? 'pointer' : 'grab'; dirty = true; }
   };
   canvas.onmouseup = (ev) => {
     if (!moved) { const n = pick(ev); if (n) setTriggerValue('select', n.id); }
-    drag = null; pan = null; canvas.style.cursor = hover ? 'pointer' : 'grab';
+    drag = null; turn = null; pan = null; canvas.style.cursor = hover ? 'pointer' : 'grab';
   };
-  canvas.onmouseleave = () => { drag = null; pan = null; if (hover) { hover = null; draw(); } };
+  canvas.onmouseleave = () => { drag = null; turn = null; pan = null; if (hover) { hover = null; dirty = true; } };
   canvas.onwheel = (ev) => {
     ev.preventDefault();
-    const r = canvas.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top;
-    const f = Math.exp(-ev.deltaY * 0.0015), nk = Math.min(6, Math.max(0.2, k * f));
-    tx = mx - (mx - tx) * nk / k; ty = my - (my - ty) * nk / k; k = nk; draw();
+    const [mx, my] = at(ev), f = Math.exp(-ev.deltaY * 0.0015), nk = Math.min(8, Math.max(0.2, zoom * f));
+    tx = mx - W / 2 - (mx - W / 2 - tx) * nk / zoom; ty = my - H / 2 - (my - H / 2 - ty) * nk / zoom; zoom = nk; dirty = true;
   };
-  canvas.ondblclick = () => { fit(); draw(); };
-  const ro = new ResizeObserver(() => { resize(); draw(); });
+  canvas.ondblclick = () => { yaw = YAW; pitch = PITCH; fit(); auto = !still; dirty = true; };
+
+  draw(); raf = requestAnimationFrame(loop);
+  const ro = new ResizeObserver(() => { resize(); dirty = true; });
   ro.observe(wrap);
-  canvas.__clNodes = () => nodes.map(n => ({ id: n.id, kind: n.kind, x: n.x * k + tx, y: n.y * k + ty }));
+  canvas.__clNodes = () => { project(); return nodes.map(n => ({ id: n.id, kind: n.kind, x: n.sx, y: n.sy })); };
   parentElement.__clStop = () => { cancelAnimationFrame(raf); ro.disconnect(); };
   return parentElement.__clStop;
 }
@@ -265,7 +329,7 @@ _force_graph = st.components.v2.component("clarum_force_graph", css=_GRAPH_CSS, 
 
 
 def force_graph(graph: dict, height: int = 560, key: str = "graph"):
-    colors = {"bg": BG, "ink": INK, "accent": ACCENT, "dim": "#BDB4A6"}
+    colors = {"bg": BG, "ink": INK, "accent": ACCENT, "dim": "#BDB4A6", "glow": "rgba(232,161,172,.38)"}
     return _force_graph(data={**graph, "colors": colors, "height": height}, key=key, on_select_change=lambda: None)
 
 

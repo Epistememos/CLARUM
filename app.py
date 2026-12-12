@@ -329,15 +329,21 @@ def graph_details(sel: str, s: engine.Session, o: ontology.Ontology, titles: dic
         ent = o.entities.get(eid)
         if not ent:
             return
-        books = o.rulebooks_for(eid)
+        cat = o.is_category(eid)
+        books = o.rulebooks_under(eid) if cat else o.rulebooks_for(eid)
         lines = [ent.description]
         if ent.aliases:
             lines.append("also called: " + ", ".join(ent.aliases))
-        lines.append(f"used by {len(books)} rulebook(s): " + ", ".join(titles.get(k, v) for k, v in books.items()))
+        if ent.kind_of in o.entities:
+            lines.append(f"a kind of: {o.entities[ent.kind_of].name}")
+        if cat:
+            lines.append("kinds: " + ", ".join(o.entities[k].name for k in o.kinds(eid) if k in o.in_use()))
+        lines.append(f"used by {len(books)} rulebook(s){' through its kinds' if cat else ''}: "
+                     + ", ".join(titles.get(k, v) for k, v in books.items()))
         mine = [l for l in o.links_for(s.id) if l.entity_id == eid]
         if mine:
             lines.append("in this rulebook: " + ", ".join(f"`{l.element_id}` ({l.role.replace('_', ' ')})" for l in mine))
-        head = f"<span class='cl-card-title'>{html.escape(ent.name)} <code>asset</code></span>"
+        head = f"<span class='cl-card-title'>{html.escape(ent.name)} <code>{'category' if cat else 'asset'}</code></span>"
         st.markdown("<div class='cl-card'>" + head + "<br>".join(md_html(x) for x in lines if x) + "</div>", unsafe_allow_html=True)
     elif sel.startswith("rulebook:"):
         sid = sel.split(":", 1)[1]
@@ -465,8 +471,11 @@ with tabs[4]:  # graph: ontology of business assets
             st.caption("not mapped yet: map this rulebook to see the assets it talks about.")
     else:
         data = ontology.graph_all(o, titles)
-        st.caption(f"{len(o.entities)} assets shared by {len({l.session_id for l in o.links})} rulebook(s).")
-    legend = (f"<span class='cl-swatch' style='background:{ROSE}'></span>asset"
+        used = o.in_use()
+        ncat = sum(1 for e in used if o.is_category(e))
+        st.caption(f"{len(used) - ncat} assets in {ncat} categories, across {len({l.session_id for l in o.links})} rulebook(s).")
+    legend = (f"<span class='cl-swatch' style='background:{ROSE};box-shadow:0 0 7px 3px rgba(232,161,172,.45)'></span>category"
+              f"<span class='cl-swatch' style='background:{ROSE}'></span>asset"
               f"<span class='cl-swatch' style='background:{BG};border:1px solid {INK}'></span>rulebook"
               f"<span class='cl-swatch' style='background:{INK}'></span>confirmed"
               f"<span class='cl-swatch' style='background:{INK};opacity:.7'></span>stated"
@@ -477,8 +486,9 @@ with tabs[4]:  # graph: ontology of business assets
         gres = force_graph(data, key=f"graph_{scope.replace(' ', '_')}")
         if gres.select:
             st.session_state.graph_sel = gres.select
-        st.caption("drag nodes, scroll to zoom, hover to highlight neighbours, double-click to re-centre, click for details. "
-                   "a ring around an asset means several rulebooks map to it.")
+        st.caption("drag to turn the graph, drag a node to move it, shift-drag to pan, scroll to zoom, double-click to reset, "
+                   "click for details. rose lines join each asset to its category; a ring around an asset means several "
+                   "rulebooks map to it.")
         if st.session_state.get("graph_sel"):
             graph_details(st.session_state.graph_sel, s, o, titles)
     else:

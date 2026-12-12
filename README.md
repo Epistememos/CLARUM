@@ -28,13 +28,21 @@ what the expert actually said. When no rule applies, the code escalates to a hum
 
 ## Run it
 
+Python 3.10+. Commands are for Windows; on macOS or Linux use `.venv/bin/` instead of `.venv\Scripts\`.
+
 ```powershell
 python -m venv .venv
-.venv\Scripts\python -m pip install -r requirements.txt
-copy .env.example .env                    # then paste your API key into .env
+.venv\Scripts\pip install -r requirements.txt
 .venv\Scripts\streamlit run app.py
-.venv\Scripts\python -m pytest            # 15 offline tests, no API calls
 ```
+
+For the API key, sign in with `ant auth login`, or create a `.env` file in the repo root:
+
+```
+ANTHROPIC_API_KEY=sk-ant-...
+```
+
+The tests run offline, with no API calls: `.venv\Scripts\python -m pytest`
 
 ## The flow
 

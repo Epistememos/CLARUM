@@ -262,13 +262,26 @@ purchase order, expense report, contract), parties (employee, vendor, customer, 
 (ledger account, cost center, department), events (payment, transaction, shipment) and systems (ERP, bank account).
 Many different workflows describe the same assets, so the ontology is shared across all of them.
 
+The ontology has two levels:
+- GENERAL CATEGORIES: broad kinds of things, named with one or two plain words (expense, invoice, employee,
+  ledger_account, contract). A category has kind_of "".
+- SPECIFIC ASSETS: the thing THIS workflow actually handles, named precisely (employee_expense_report,
+  it_ledger_expense, supplier_invoice). Every specific asset has kind_of set to its general category, so all the
+  different expenses of all workflows meet at "expense".
+
 Rules:
-- ALWAYS reuse an existing entity (same id) when it denotes the same real-world thing, even if this workflow uses a
-  different word; then add that word to aliases. Create a new entity only when nothing existing fits.
-- Entity ids are singular snake_case nouns (invoice, ledger_account, expense_report). Names are short and lowercase.
+- Name each asset for what this workflow really handles. An IT ledger expense under audit and an employee's
+  reimbursable expense are different assets: create a specific one for each, both kind_of the same category.
+- When the thing is exactly the same everywhere (an employee is an employee), map to the general category directly
+  and do not invent a specific asset.
+- ALWAYS reuse an existing general category (same id), and add this workflow's word for it to aliases.
+- Reuse an existing SPECIFIC asset only when it is the same thing in the same business context (two rulebooks about
+  the same employee expense reports). Otherwise create a new specific asset under the existing category.
+- If the category you need does not exist yet, include it in "entities" too (kind_of "").
+- Entity ids are singular snake_case nouns. Names are short and lowercase.
 - Entities are THINGS. Values, thresholds, statuses and rules are not entities: they are attributes of, or rules
   about, an entity (amount -> attribute of expense_report; "late" -> describes expense_report).
-- Map EVERY workflow element to at least one entity, with a role:
+- Map EVERY workflow element to at least one entity (the most specific one that fits), with a role:
   attribute_of (an input that is a property of the entity), identifies (an input that identifies the entity, e.g. an
   id or number), describes (a term or computed value about the entity), concerns (a decision, rule or judgment
   about the entity), applies_to (an outcome applied to the entity).
@@ -289,8 +302,9 @@ ONTOLOGY_SCHEMA = {
                     "name": {"type": "string"},
                     "description": {"type": "string"},
                     "aliases": {"type": "array", "items": {"type": "string"}},
+                    "kind_of": {"type": "string"},
                 },
-                "required": ["id", "name", "description", "aliases"],
+                "required": ["id", "name", "description", "aliases", "kind_of"],
                 "additionalProperties": False,
             },
         },

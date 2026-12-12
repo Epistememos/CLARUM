@@ -127,16 +127,11 @@ def write_obsidian(wf: Workflow, root: Path, session_id: str | None = None, onto
     if links:
         adir = root / "Assets"
         adir.mkdir(parents=True, exist_ok=True)
-        for eid in sorted({l.entity_id for l in links}):
-            ent = onto.entities[eid]
-            others = {k: v for k, v in onto.rulebooks_for(eid).items() if k != session_id}
-            body = ["---", "kind: asset", "tags: [kind/asset]", "---", f"# {ent.name}", "", ent.description, ""]
-            if ent.aliases:
-                body += ["Also called: " + ", ".join(ent.aliases), ""]
-            rel = [r for r in onto.relations if eid in (r.source, r.target)]
-            if rel:
-                body += ["## Relations"] + [f"- [[{_asset_note(r.source)}|{onto.entities[r.source].name}]] {r.type.replace('_', ' ')} "
-                                            f"[[{_asset_note(r.target)}|{onto.entities[r.target].name}]]" for r in rel] + [""]
+        mapped = {l.entity_id for l in links if l.entity_id in onto.entities}
+        shown = mapped | {a for eid in mapped for a in onto.ancestors(eid)}  # with the categories above them
+        for eid in sorted(shown):
+            body = _asset_body(onto, eid, shown)
+            others = {k: v for k, v in onto.rulebooks_under(eid).items() if k != session_id}
             if others:
                 body += ["## Also used by other rulebooks"] + [f"- {v}" for v in others.values()] + [""]
             (adir / f"{_asset_note(eid)}.md").write_text("\n".join(body), encoding="utf-8")
@@ -144,7 +139,8 @@ def write_obsidian(wf: Workflow, root: Path, session_id: str | None = None, onto
     (root / "README.md").write_text(
         f"# {wf.meta.name}\n\n{wf.meta.purpose}\n\nOpen this folder as an Obsidian vault and open the Graph view. "
         "Colours show certainty:\n\n" + "\n".join(f"- {k}: {v}" for k, v in CERTAINTY_HELP.items()) + "\n", encoding="utf-8")
-    _graph_json(root, [("tag:#kind/asset", ASSET_COLOR)] + [(f"tag:#certainty/{c}", rgb) for c, rgb in COLORS.items()])
+    _graph_json(root, [("tag:#kind/category", ASSET_COLOR), ("tag:#kind/asset", ASSET_COLOR)]
+                + [(f"tag:#certainty/{c}", rgb) for c, rgb in COLORS.items()])
     return root
 
 
@@ -155,15 +151,10 @@ def write_ontology_vault(onto, titles: dict[str, str], root: Path) -> Path:
     (root / "Assets").mkdir(parents=True)
     (root / "Rulebooks").mkdir(parents=True)
     book_note = {sid: f"rulebook_{slug(titles.get(sid, sid))}_{sid[:6]}" for sid in {l.session_id for l in onto.links}}
-    for eid, ent in onto.entities.items():
+    shown = onto.in_use()  # assets no rulebook maps to any more are left out
+    for eid in sorted(shown):
         books = onto.rulebooks_for(eid)
-        body = ["---", "kind: asset", "tags: [kind/asset]", "---", f"# {ent.name}", "", ent.description, ""]
-        if ent.aliases:
-            body += ["Also called: " + ", ".join(ent.aliases), ""]
-        rel = [r for r in onto.relations if eid in (r.source, r.target)]
-        if rel:
-            body += ["## Relations"] + [f"- [[{_asset_note(r.source)}|{onto.entities[r.source].name}]] {r.type.replace('_', ' ')} "
-                                        f"[[{_asset_note(r.target)}|{onto.entities[r.target].name}]]" for r in rel] + [""]
+        body = _asset_body(onto, eid, shown)
         if books:
             body += ["## Rulebooks that use it"] + [f"- [[{book_note[k]}|{titles.get(k, v)}]]" for k, v in books.items()] + [""]
         (root / "Assets" / f"{_asset_note(eid)}.md").write_text("\n".join(body), encoding="utf-8")
@@ -176,8 +167,27 @@ def write_ontology_vault(onto, titles: dict[str, str], root: Path) -> Path:
         (root / "Rulebooks" / f"{note}.md").write_text("\n".join(body) + "\n", encoding="utf-8")
     (root / "README.md").write_text("# Shared ontology\n\nEvery business asset mentioned by any rulebook, and which rulebooks "
                                     "map to it. Open as an Obsidian vault and use the Graph view.\n", encoding="utf-8")
-    _graph_json(root, [("tag:#kind/asset", ASSET_COLOR), ("tag:#kind/rulebook", RULEBOOK_COLOR)])
+    _graph_json(root, [("tag:#kind/category", ASSET_COLOR), ("tag:#kind/asset", ASSET_COLOR), ("tag:#kind/rulebook", RULEBOOK_COLOR)])
     return root
+
+
+def _asset_body(onto, eid: str, shown: set[str]) -> list[str]:
+    """Note text for one asset: what it is, its category or its kinds, and its relations (within the shown notes)."""
+    ent = onto.entities[eid]
+    kind = "category" if onto.is_category(eid) else "asset"
+    link = lambda x: f"[[{_asset_note(x)}|{onto.entities[x].name}]]"  # noqa: E731
+    body = ["---", f"kind: {kind}", f"tags: [kind/{kind}]", "---", f"# {ent.name}", "", ent.description, ""]
+    if ent.aliases:
+        body += ["Also called: " + ", ".join(ent.aliases), ""]
+    if ent.kind_of in shown:
+        body += [f"A kind of {link(ent.kind_of)}.", ""]
+    kinds = [k for k in onto.kinds(eid) if k in shown]
+    if kinds:
+        body += ["## Kinds"] + [f"- {link(k)}" for k in kinds] + [""]
+    rel = [r for r in onto.relations if eid in (r.source, r.target) and r.source in shown and r.target in shown]
+    if rel:
+        body += ["## Relations"] + [f"- {link(r.source)} {r.type.replace('_', ' ')} {link(r.target)}" for r in rel] + [""]
+    return body
 
 
 # ---- PDF -------------------------------------------------------------------------------
