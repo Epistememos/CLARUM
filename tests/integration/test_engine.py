@@ -8,7 +8,7 @@ import pytest
 from clarum import engine, export, testing
 from clarum.llm import LLM
 
-from sample_workflow import expense_workflow
+from fixtures.sample_workflow import expense_workflow
 
 
 def ch(kind, id_, data, op="upsert", reason="test"):

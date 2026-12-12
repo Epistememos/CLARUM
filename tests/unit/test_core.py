@@ -4,7 +4,7 @@ from clarum import analysis, compiler
 from clarum import expr as X
 from clarum.ir import Rule, Source
 
-from sample_workflow import expense_workflow
+from fixtures.sample_workflow import expense_workflow
 
 
 def test_expr_whitelist():

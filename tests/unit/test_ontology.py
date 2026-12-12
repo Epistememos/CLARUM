@@ -3,7 +3,7 @@ import pytest
 
 from clarum import engine, export, ontology
 
-from sample_workflow import expense_workflow
+from fixtures.sample_workflow import expense_workflow
 
 
 @pytest.fixture(autouse=True)

@@ -106,12 +106,40 @@ Screenshots and a tour of every screen: [docs/screenshots](docs/screenshots/READ
   Cost tab.
 - **Scope.** The prompts keep the model on the one workflow being defined.
 
+## How well the interviewer works
+
+Tested with a simulated expert ([tests/simulated_expert](tests/simulated_expert/README.md)). A second model plays a
+payroll compliance manager whose hidden rulebook comes from IRS Publication 463 (tax-free expense reimbursement).
+Her opening description leaves out seven details on purpose: a vague deadline, a boundary, an exception, a rule
+she never mentions. CLARUM interviews her, then code compares its compiled rulebook with the hidden one on 960
+boundary cases. She comes in two styles: cooperative, and withholding (answers only part of each question, never
+volunteers, writes with typos).
+
+| interviewer | expert's style | runs | agreement | details found (of 7) | cost per run |
+|---|---|---|---|---|---|
+| Claude Opus 5.5 (default) | cooperative | 3 | 98.1-100% | 6-7 | $0.27-0.41 |
+| Claude Opus 5.5 (default) | withholding | 3 | 100% | 7 | $0.34-0.48 |
+| Claude Haiku 5.5 | cooperative | 3 | 100% | 7 | $0.02-0.05 |
+| Claude Haiku 5.5 | withholding | 3 | 0-100% | 0-7 | $0.04 |
+
+The expert is played by Claude Sonnet 5.5 in these runs. What the test showed:
+
+- The interviewer pins down vague wording ("about two months", "over $75") with concrete cases, and keeps asking
+  when the expert answers only part of a question.
+- It can call the rulebook complete without asking whether a category changes the rules: two of these 12 runs
+  missed that lodging always needs a receipt.
+- It often asks two or three things at once.
+- In one run Haiku renamed one of the expert's spreadsheet columns (`amount` became `expense_amount`), so the
+  rulebook couldn't read her data (the 0% run), even though its rules were 98% right. It renamed or added a column
+  in two more runs where Haiku also played the expert. Opus never did.
+
 ## Cost notes
 
 The default is Claude Opus 5.5 at low effort. A full interview (about 15 questions, a best-practice search and a test
-round) can come close to $1. For more turns on the same budget, switch the interviewer model to Claude Sonnet 5.5 in
-the sidebar. Each request sends the current model, the checklist and the last 12 messages, not the whole transcript,
-so request size stays bounded. The system prompts are cached.
+round) can come close to $1; the core interview alone cost $0.26-0.46 in the simulated expert test. Claude Haiku 5.5
+found the rules nearly as well for about $0.02 an interview, but see the column problem above. Each request sends
+the current model, the checklist and the last 12 messages, not the whole transcript, so request size stays bounded.
+The system prompts are cached.
 
 ## Known limits of this POC / next steps
 
@@ -121,3 +149,7 @@ so request size stays bounded. The system prompts are cached.
 - Coverage uses boundary sampling, not a solver, so "never fires" is a warning, not a proof.
 - Judgment steps escalate when run without a judge. An LLM judge with logging is the next step.
 - Lookups against reference tables (vendor lists, etc.) are not modelled yet.
+- The expert's column and result names are not locked. The interviewer can rename one or add one, and accepts a new
+  one as soon as the expert agrees. Next: renaming or adding needs the expert to confirm the exact name.
+- Nothing forces the open question "does this category follow different rules?". Next: the checklist flags any
+  category value no rule mentions.

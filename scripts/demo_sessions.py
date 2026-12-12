@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 
 from clarum import engine, storage, testing  # noqa: E402
-from sample_workflow import expense_workflow  # noqa: E402
+from fixtures.sample_workflow import expense_workflow  # noqa: E402
 
 DESCRIPTION = (
     "We check employee expense reports. Receipts are mandatory above 50 EUR. Reports submitted more than 30 days "
