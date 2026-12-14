@@ -35,7 +35,7 @@ def accountable_plan() -> Workflow:
                   final_decision="final_decision"),
         inputs=[
             InputField(id="expense_type", type="enum", allowed_values=["lodging", "meals", "transportation", "other"],
-                       description="Kind of expense", certainty="confirmed", source=S),
+                       follows_general_rules=["meals", "other"], description="Kind of expense", certainty="confirmed", source=S),
             InputField(id="amount", type="decimal", unit="USD", description="Amount of the expense line", certainty="confirmed", source=S),
             InputField(id="has_receipt", type="boolean", description="A receipt or bill is attached", certainty="confirmed", source=S),
             InputField(id="receipt_obtainable", type="boolean", certainty="confirmed", source=S,

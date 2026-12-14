@@ -129,8 +129,9 @@ The expert is played by Claude Sonnet 5.5 in these runs. What the test showed:
 
 - The interviewer pins down vague wording ("about two months", "over $75") with concrete cases, and keeps asking
   when the expert answers only part of a question.
-- It can call the rulebook complete without asking whether a category changes the rules: two of these 12 runs
-  missed that lodging always needs a receipt.
+- It could call the rulebook complete without asking whether a category changes the rules: two of these 12 runs
+  missed that lodging always needs a receipt. The checklist now blocks until every choice of a list is either
+  named in a rule or confirmed to follow the general rules; in six reruns with Haiku, none missed lodging.
 - It often asks two or three things at once.
 - In one run Haiku renamed one of the expert's spreadsheet columns (`amount` became `expense_amount`), so the
   rulebook couldn't read her data (the 0% run), even though its rules were 98% right. It renamed or added a column
@@ -153,5 +154,3 @@ The system prompts are cached.
 - Coverage uses boundary sampling, not a solver, so "never fires" is a warning, not a proof.
 - Judgment steps escalate when run without a judge. An LLM judge with logging is the next step.
 - Lookups against reference tables (vendor lists, etc.) are not modelled yet.
-- Nothing forces the open question "does this category follow different rules?". Next: the checklist flags any
-  category value no rule mentions.

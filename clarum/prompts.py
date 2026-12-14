@@ -12,7 +12,10 @@ derived_from (ids of the elements this one stems from - this builds the traceabi
 
 Element kinds and their extra fields:
 - input: one field of the record the workflow receives (the input contract).
-  {{type: string|integer|decimal|boolean|date|enum, required: bool, allowed_values: [..] (enum only), unit, example}}
+  {{type: string|integer|decimal|boolean|date|enum, required: bool, allowed_values: [..] (enum only), unit, example,
+  follows_general_rules: [allowed values the expert confirmed need no rule of their own] (enum only)}}
+  The checklist blocks while an allowed value is neither named in a rule nor in follows_general_rules: ask whether
+  that value follows the same rules as the others ("Do lodging, meals and other follow the same receipt rule?").
 - term: glossary / data dictionary entry. {{name, definition, maps_to: [ids of inputs/derived that implement it]}}
   Define every business word the expert uses ("late", "material", "new vendor"...).
 - derived: a computed value. {{type, expression}}

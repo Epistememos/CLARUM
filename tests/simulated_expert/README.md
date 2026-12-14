@@ -241,6 +241,26 @@ expense of exactly $75 through without a receipt, and in the Haiku-vs-Haiku runs
 (one rulebook let missing documents win over lateness, one added an `escalate_to_person` result). The Haiku-expert
 runs also took many more answers (20 to 25), mostly the interviewer checking each expense type one by one.
 
+### Choices no rule mentions (2026-12-14)
+
+The most common miss left was lodging: the opening never says lodging always needs a receipt, and the interviewer
+could finish without asking whether the expense type changes anything. The checklist now blocks while a choice of
+a list (here `lodging`, `meals`, `other`) is neither named in a rule nor confirmed to follow the same rules as the
+rest. The interviewer has to ask, and records the expert's "same rules" answer in the input's
+`follows_general_rules`.
+
+Six Haiku-vs-Sonnet runs with it ($0.22):
+
+| style | answers needed | agreement (960 cases) | gaps caught (of 7) |
+|---|---|---|---|
+| cooperative | 6, 6, 6 | 100%, 100%, 100% | 7, 7, 7 |
+| withholding | 8, 11, 7 | 95.3%, 100%, 100% | 6, 7, 7 |
+
+No run missed lodging, and every run settled `meals` and `other` as following the general rules, which is what
+the answer key says. The one miss left was the $75 boundary (a meals expense of exactly $75 went through without
+a receipt). Before this check, the same pairing scored 100/100/100% and 98.1/0/100%, and lodging was missed in 4 of
+the 9 Haiku runs that followed.
+
 ### Haiku as the expert
 
 Haiku does not hold to its role. With the same instructions as Sonnet (never say anything the rulebook doesn't
@@ -282,7 +302,7 @@ calls); no score changed.
   every rule right in 4 of 6 runs and one lodging miss, for a small fraction of the price.
 - Make the checklist force the open question: when an enum value (here `lodging`) appears in no rule, ask the
   expert whether it follows the same rules as the others. That would have caught the cooperative run 1's miss by
-  code, not by luck.
+  code, not by luck. Done: see Choices no rule mentions above.
 - Enforce one question per turn in code (or relax the rule in the README, if bundling turns out to work).
 - Make the expert really hold back: a second, cheap model call that cuts each answer down to what the question
   asked, before Clarum sees it.

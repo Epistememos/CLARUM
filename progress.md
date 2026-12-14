@@ -71,6 +71,13 @@ Not committed yet:
   it. Three more Haiku-vs-Haiku withholding runs ($0.07): 100%, 91.6%, 97.2%; all kept her three results. One run
   still called the rulebook complete after 3 answers.
 
+## 2026-12-14
+
+- Committed the column and result lock (`18a810d`).
+- The checklist blocks while a choice of a list is neither named in a rule nor confirmed to follow the general
+  rules (new input field `follows_general_rules`). Six Haiku-vs-Sonnet runs ($0.22): five at 100%, one at 95.3%
+  (the $75 boundary); none missed lodging, which 4 of the 9 previous Haiku runs had.
+
 ## Open issues
 
 From the 2026-12-10 review, most serious first.
@@ -93,7 +100,7 @@ from `PRICES` is costed at the requested model's price.
 
 - Re-map the three rulebooks to the new categories, retake the two graph screenshots, update tour sections 5 and 6.
 - Fix issues 1, 2 and 5.
-- From the simulated expert test: make the checklist ask about any enum value no rule mentions; enforce one question per turn; add a stricter expert and a second, unrelated rule set.
+- From the simulated expert test: enforce one question per turn; add a stricter expert and a second, unrelated rule set.
 - A demo mode for hosting: open on the finished demo sessions, live interviews only with the visitor's own key.
 - Run one real workflow with a real expert, and measure: turns needed, gaps the checks caught, whether the compiled
   rules match the expert's past decisions.

@@ -65,6 +65,8 @@ class InputField(Element):
     type: DataType
     required: bool = True
     allowed_values: list[str] = Field(default_factory=list)
+    # enum values the expert confirmed need no rule of their own (they follow the same rules as the rest)
+    follows_general_rules: list[str] = Field(default_factory=list)
     unit: str = ""
     example: str = ""
 

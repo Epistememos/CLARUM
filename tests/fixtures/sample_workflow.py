@@ -10,7 +10,8 @@ def expense_workflow() -> Workflow:
         inputs=[
             InputField(id="amount", type="decimal", description="Amount in EUR", certainty="confirmed", source=S),
             InputField(id="has_receipt", type="boolean", certainty="confirmed", source=S),
-            InputField(id="category", type="enum", allowed_values=["travel", "meals", "entertainment"], certainty="confirmed", source=S),
+            InputField(id="category", type="enum", allowed_values=["travel", "meals", "entertainment"],
+                       follows_general_rules=["travel", "meals"], certainty="confirmed", source=S),
             InputField(id="expense_date", type="date", certainty="confirmed", source=S),
             InputField(id="submission_date", type="date", certainty="confirmed", source=S),
         ],

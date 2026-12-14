@@ -92,3 +92,26 @@ def test_null_source_fields_are_accepted():
     from clarum.ir import InputField
     i = InputField(id="x", type="integer", source={"origin": "expert", "quote": None, "url": None})
     assert i.source.url == "" and i.source.quote == ""
+
+
+def test_choice_no_rule_mentions_blocks_until_settled():
+    wf = expense_workflow()
+    cat = next(i for i in wf.inputs if i.id == "category")
+    cat.follows_general_rules = ["travel"]  # 'meals' is in no rule and not settled
+    issues, stats = analysis.analyze(wf)
+    open_ = [i for i in issues if i.code == "unmentioned_values"]
+    assert len(open_) == 1 and "'meals'" in open_[0].message and "'travel'" not in open_[0].message
+    assert open_[0].severity == "blocking"
+    assert stats.get("samples")  # coverage still runs while the question is open
+
+    cat.follows_general_rules = ["travel", "MEALS"]  # settled, case does not matter
+    assert not [i for i in analysis.analyze(wf)[0] if i.code == "unmentioned_values"]
+
+
+def test_choice_counts_as_mentioned_in_a_list():
+    wf = expense_workflow()
+    cat = next(i for i in wf.inputs if i.id == "category")
+    cat.follows_general_rules = []
+    wf.decisions[1].rules[2].when = ["category in ['entertainment', 'travel']", "amount >= 200"]
+    issues = [i for i in analysis.analyze(wf)[0] if i.code == "unmentioned_values"]
+    assert len(issues) == 1 and "'meals'" in issues[0].message and "'travel'" not in issues[0].message

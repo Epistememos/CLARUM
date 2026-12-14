@@ -87,6 +87,7 @@ def _structure(wf: Workflow) -> list[Issue]:
     for i in wf.inputs:
         if i.type == "enum" and not i.allowed_values:
             issues.append(Issue("enum_values", "blocking", f"input {i.id} is a list of choices but its allowed values are not defined", [i.id]))
+    issues += _unmentioned_values(wf)
 
     # cycles
     state: dict[str, int] = {}
@@ -133,6 +134,32 @@ def _structure(wf: Workflow) -> list[Issue]:
         for m in t.maps_to:
             if wf.find(m) is None:
                 issues.append(Issue("term_mapping", "warning", f"term {t.id} maps to unknown element '{m}'", [t.id]))
+    return issues
+
+
+def _unmentioned_values(wf: Workflow) -> list[Issue]:
+    """An enum value no rule names may need a rule of its own (lodging always needs a receipt): ask, don't assume."""
+    exprs = [d.expression for d in wf.derived] + [w for d in wf.decisions for r in d.rules for w in r.when]
+    named: dict[str, set[str]] = {}
+    for text in exprs:
+        try:
+            pairs = X.thresholds(text)
+        except X.ExprError:
+            continue  # reported as bad_expression
+        for name, value in pairs:
+            if name and isinstance(value, str):
+                named.setdefault(name, set()).add(value.lower())
+    issues: list[Issue] = []
+    for i in wf.inputs:
+        if i.type != "enum":
+            continue
+        settled = named.get(i.id, set()) | {v.lower() for v in i.follows_general_rules}
+        open_ = [v for v in i.allowed_values if v.lower() not in settled]
+        if open_:
+            vals = ", ".join(f"'{v}'" for v in open_)
+            issues.append(Issue("unmentioned_values", "blocking",
+                                f"input {i.id}: no rule mentions {vals}. Ask whether each follows the same rules as the "
+                                f"others (then list it in {i.id}.follows_general_rules) or needs a rule of its own", [i.id]))
     return issues
 
 
@@ -283,7 +310,7 @@ def coverage(wf: Workflow, module=None) -> tuple[list[Issue], dict]:
 def analyze(wf: Workflow) -> tuple[list[Issue], dict]:
     issues = _structure(wf) + _traceability(wf)
     stats: dict = {}
-    structural_blockers = [i for i in issues if i.severity == "blocking" and i.code not in ("unconfirmed", "pending_suggestion")]
+    structural_blockers = [i for i in issues if i.severity == "blocking" and i.code not in ("unconfirmed", "pending_suggestion", "unmentioned_values")]
     if wf.decisions and not structural_blockers:
         try:
             cov, stats = coverage(wf)
