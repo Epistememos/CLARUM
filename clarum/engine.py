@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 import uuid
 from typing import Literal
 
@@ -187,9 +188,32 @@ def _enforce_certainty(s: Session, e: Element, old: Element | None, targets: set
     return None
 
 
+def _names(text: str, name: str) -> bool:
+    """True if `name` appears in `text` as a whole word (underscores count as part of the word)."""
+    return re.search(rf"(?<![a-z0-9_]){re.escape(name)}(?![a-z0-9_])", text.lower()) is not None
+
+
+LOCKED = {"input": "column", "outcome": "result"}  # kinds whose id is a name the expert's own systems use
+
+
+def _name_given(s: Session, e: Element, old: Element | None, targets: set[str]) -> bool:
+    """Column and result lock: an input is a column of the expert's data and an outcome is a result their
+    systems receive, so the id must be a name the expert gave.
+
+    It counts as named when the expert wrote it, or when the question just answered showed that exact
+    name and targeted it. An input that already passed keeps its name.
+    """
+    if old is not None and old.certainty in ("stated", "confirmed"):
+        return True
+    if _names(expert_corpus(s), e.id):
+        return True
+    q = s.question
+    return q is not None and e.id in targets and _names(q.text, e.id)
+
+
 def apply_changes(s: Session, changes: list[dict], targets: set[str], by: str = "llm", mode: str = "normal") -> tuple[int, list[str]]:
     wf = s.workflow
-    applied, errors = 0, []
+    applied, errors, locked = 0, [], []
     for ch in changes:
         op, kind, cid, reason = ch.get("op"), ch.get("kind"), ch.get("id", ""), ch.get("reason", "")
         try:
@@ -265,6 +289,9 @@ def apply_changes(s: Session, changes: list[dict], targets: set[str], by: str = 
         if err:
             errors.append(err)
             continue
+        if kind in LOCKED and new.certainty in ("stated", "confirmed") and not _name_given(s, new, old, targets):
+            new.certainty = "inferred"  # applied, but blocks completion until the expert confirms the exact name
+            locked.append((kind, cid))
 
         if idx is None:
             coll.append(new)
@@ -276,6 +303,10 @@ def apply_changes(s: Session, changes: list[dict], targets: set[str], by: str = 
 
     if applied:
         wf.version += 1
+    for kind, what in LOCKED.items():
+        ids = [c for k, c in locked if k == kind]
+        if ids:
+            s.trace("check", f"{what} lock", [f"{c}: not a {what} name the expert gave, kept as inferred" for c in ids])
     return applied, errors
 
 
@@ -462,6 +493,11 @@ def _ask_suggestion(s: Session) -> None:
     ids = [c.get("id", "") for c in sg.changes]
     src = f" (source: {sg.url})" if sg.url else ""
     text = f"Best practice {s.suggestion_index + 1}/{len(s.suggestions)}: *{sg.title}*. {sg.rationale}{src}\n\n{sg.question}"
+    have = {i.id for i in s.workflow.inputs}
+    new_cols = [c.get("id", "") for c in sg.changes if c.get("kind") == "input" and c.get("id") not in have]
+    if new_cols:  # column lock: accepting this confirms the exact names, so show them
+        text += ("\n\nYour data would need " + ("a new column" if len(new_cols) == 1 else "new columns") + ": "
+                 + ", ".join(f"`{c}`" for c in new_cols) + ".")
     s.question = Question(text=text, options=["Accept", "Reject", "Not applicable here"], targets=ids, kind="suggestion", ref=str(s.suggestion_index))
     s.say(text)
 

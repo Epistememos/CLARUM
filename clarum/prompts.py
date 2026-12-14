@@ -50,6 +50,14 @@ CERTAINTY_RULES = """\
 - "suggested": a best practice not yet accepted (source.origin="best_practice").
 Never delete or change the meaning of a stated/confirmed element unless the expert just told you to, and the
 id is in the targets of the question just answered. Every change needs a short reason.
+- Column lock: each input is a column of the expert's data, so its id must be the exact name the expert uses.
+  When the expert names their columns, copy those names as ids, never rename them (not "expense_amount" for
+  "amount"). An input whose id the expert never wrote stays "inferred" until a question shows that exact name and
+  the expert confirms it; one question can confirm several names ("I will read these columns: a, b, c. Correct?").
+  Add a new input only when the rules cannot be written from the expert's columns, and ask about it first.
+- Result lock: the same holds for outcomes, the final results the expert's systems receive. Use the result names
+  the expert gave, never rename them, and do not add a result the expert did not list without asking first,
+  showing the exact name you propose.
 """
 
 GUARDRAILS = """\
@@ -80,7 +88,7 @@ MODE_STYLE = {
     "non_technical": """\
 ## Speaking style: the expert is NON-TECHNICAL
 Use plain business English. Never show ids, expressions, field types or jargon (no "enum", "boolean", "hit policy")
-in message_to_expert or question. Talk in concrete scenarios: "If an invoice of 500 EUR arrives without a purchase
+in message_to_expert or question, except column names when you confirm them. Talk in concrete scenarios: "If an invoice of 500 EUR arrives without a purchase
 order, what should happen?". Keep messages short and friendly.""",
     "technical": """\
 ## Speaking style: the expert is TECHNICAL

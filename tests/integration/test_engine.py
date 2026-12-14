@@ -23,7 +23,7 @@ def session_with_text(text="Receipts are required above 50 EUR."):
 
 
 def test_stated_requires_verbatim_quote():
-    s = session_with_text()
+    s = session_with_text("Receipts are required above 50 EUR. Columns: amount, amount2.")
     data = {"type": "decimal", "certainty": "stated", "source": {"origin": "expert", "quote": "invented words"}}
     engine.apply_changes(s, [ch("input", "amount", data)], set())
     assert s.workflow.inputs[0].certainty == "inferred"
@@ -34,7 +34,7 @@ def test_stated_requires_verbatim_quote():
 
 
 def test_confirmed_only_for_targets():
-    s = session_with_text()
+    s = session_with_text("Receipts are required above 50 EUR. The has_receipt column is yes/no.")
     data = {"type": "boolean", "certainty": "confirmed", "source": {"origin": "llm_inference"}}
     engine.apply_changes(s, [ch("input", "has_receipt", data)], set())
     assert s.workflow.inputs[0].certainty == "inferred"
@@ -53,6 +53,57 @@ def test_no_silent_change_of_confirmed_element():
     # allowed when the expert was asked about it
     _, errors = engine.apply_changes(s, [ch("decision", "receipt_check", rule)], {"receipt_needed"})
     assert not errors and s.workflow.decisions[0].rules[0].when[0] == "amount > 80"
+
+
+def test_column_lock_keeps_a_renamed_column_inferred():
+    s = session_with_text("Each row has expense_type and amount (in USD).")
+    stated = {"type": "decimal", "certainty": "stated", "source": {"origin": "expert", "quote": "amount (in USD)"}}
+    engine.apply_changes(s, [ch("input", "amount", stated), ch("input", "expense_amount", stated)], set())
+    got = {i.id: i.certainty for i in s.workflow.inputs}
+    assert got == {"amount": "stated", "expense_amount": "inferred"}
+    engine.refresh_analysis(s)
+    assert any(i["element_ids"] == ["expense_amount"] and "named exactly 'expense_amount'" in i["message"] for i in s.issues)
+    assert any(m.text == "column lock" for m in s.transcript if m.role == "trace")
+
+
+def test_column_lock_needs_the_exact_name_in_the_question():
+    s = session_with_text("Each row has expense_type and amount.")
+    confirmed = {"type": "boolean", "certainty": "confirmed", "source": {"origin": "expert"}}
+    # targeted, but the question never showed the name: not enough
+    s.question = engine.Question(text="Do you also track tolls separately?", targets=["is_toll"])
+    engine.apply_changes(s, [ch("input", "is_toll", confirmed)], {"is_toll"})
+    assert s.workflow.inputs[0].certainty == "inferred"
+    # the question shows the exact name and targets it: confirmed
+    s.question = engine.Question(text="Is there a column named is_toll (yes/no)?", targets=["is_toll"])
+    engine.apply_changes(s, [ch("input", "is_toll", confirmed)], {"is_toll"})
+    assert s.workflow.inputs[0].certainty == "confirmed"
+    # once confirmed, later edits keep it
+    s.question = None
+    edited = {**confirmed, "description": "toll or parking", "certainty": "stated",
+              "source": {"origin": "expert", "quote": "expense_type and amount"}}
+    engine.apply_changes(s, [ch("input", "is_toll", edited)], set())
+    assert s.workflow.inputs[0].certainty == "stated"
+
+
+def test_result_lock_keeps_an_added_result_inferred():
+    s = session_with_text("The three results we use are reimburse and send_back.")
+    stated = {"action": "other", "certainty": "stated", "source": {"origin": "expert", "quote": "The three results we use"}}
+    engine.apply_changes(s, [ch("outcome", "reimburse", stated), ch("outcome", "escalate_to_expert", stated)], set())
+    got = {o.id: o.certainty for o in s.workflow.outcomes}
+    assert got == {"reimburse": "stated", "escalate_to_expert": "inferred"}
+    engine.refresh_analysis(s)
+    assert any("result named exactly 'escalate_to_expert'" in i["message"] for i in s.issues)
+    assert any(m.text == "result lock" for m in s.transcript if m.role == "trace")
+    # confirmed once a question shows the exact name
+    s.question = engine.Question(text="Should I add a result called escalate_to_expert?", targets=["escalate_to_expert"])
+    engine.apply_changes(s, [ch("outcome", "escalate_to_expert", {**stated, "certainty": "confirmed"})], {"escalate_to_expert"})
+    assert s.workflow.outcomes[1].certainty == "confirmed"
+
+
+def test_column_lock_whole_words_only():
+    assert engine._names("columns: amount (in USD)", "amount")
+    assert not engine._names("columns: expense_amount", "amount")
+    assert not engine._names("columns: amount", "amount_usd")
 
 
 def test_bad_expression_refused():
@@ -116,12 +167,14 @@ def test_full_flow_with_fake_llm(monkeypatch):
     monkeypatch.setattr(LLM, "call", fake_call)
 
     s = engine.Session()
-    engine.handle_expert_message(s, "We check expense reports. We need receipts above 50 EUR.")
+    engine.handle_expert_message(s, "We check expense reports. Each row has amount, has_receipt, category, expense_date "
+                                    "and submission_date. We need receipts above 50 EUR. Results: approve, reject or flag.")
     assert s.phase == "best_practices", [i["message"] for i in s.issues]
     assert all(r.certainty == "stated" for d in s.workflow.decisions for r in d.rules)
 
     engine.start_best_practices(s)
     assert s.question and s.question.kind == "suggestion"
+    assert "`is_duplicate`" in s.question.text  # the new column's exact name is shown
     engine.handle_expert_message(s, "Accept")
     assert any(i.id == "is_duplicate" and i.certainty == "confirmed" and i.source.origin == "best_practice" for i in s.workflow.inputs)
     assert s.phase == "testing"

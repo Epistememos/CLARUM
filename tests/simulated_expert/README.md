@@ -209,6 +209,38 @@ A rulebook that expects a column the file doesn't have rejects every row as inva
 on her real data. The scores in the main table stay at 0%; the right-hand column only shows that the reasoning was
 nearly right. Opus never changed a column in its 6 runs.
 
+### Column and result lock (2026-12-13)
+
+After these runs CLARUM got a column lock. An input is a column of the expert's data, so:
+
+- in code: an input whose id the expert never wrote is kept "inferred", whatever the model says, until a question
+  that shows the exact name, and targets it, is answered. "Inferred" blocks completion, so the interviewer has to
+  ask. An input that passed keeps its name; a best practice that needs a new column shows its name before the
+  expert accepts it;
+- in the prompt: copy the expert's column names as ids, never rename them, add a column only when the rules can't
+  be written without one.
+
+The six withholding Haiku runs were run again with the lock ($0.22 in all):
+
+| interviewer | expert | answers needed | agreement (960 cases) | gaps caught (of 7) | columns kept |
+|---|---|---|---|---|---|
+| Haiku 5.5 | Sonnet 5.5 | 6, 12, 4 | 98.1%, 96.2%, 98.1% | 6, 7, 6 | 3 of 3 |
+| Haiku 5.5 | Haiku 5.5 | 20, 21, 25 | 92.3%, 98.1%, 96.2% | 6, 6, 7 | 3 of 3 |
+
+Before the lock these rows were 98.1/0/100% and 0/0/87.8%. No run renamed or added a column, so no run scored 0%.
+The code guard never had to step in: the prompt alone was enough this time. It is there for the run where the
+prompt isn't, and the offline tests check it.
+
+Later the same day the lock was extended to results: an outcome name the expert never wrote is held the same
+way, so a result like `escalate_to_expert` needs a question that shows that name. Three more Haiku-vs-Haiku
+withholding runs ($0.07): 100%, 91.6% and 97.2%, 7, 5 and 6 gaps caught, every run kept her three results and her
+columns. The run at 91.6% called the rulebook complete after only 3 answers, missing the $75 boundary and lodging.
+
+What is left is about the rules, not the columns: two runs missed the lodging rule again, one let an "other"
+expense of exactly $75 through without a receipt, and in the Haiku-vs-Haiku runs the expert's own mistakes show up
+(one rulebook let missing documents win over lateness, one added an `escalate_to_person` result). The Haiku-expert
+runs also took many more answers (20 to 25), mostly the interviewer checking each expense type one by one.
+
 ### Haiku as the expert
 
 Haiku does not hold to its role. With the same instructions as Sonnet (never say anything the rulebook doesn't
@@ -243,10 +275,10 @@ calls); no score changed.
 
 - Treat the columns the expert names as fixed. Renaming one, or adding a required one, should need the expert to
   confirm the exact name, and the checklist should flag any input the expert never named. This alone would have
-  saved all three of Haiku's 0% runs.
+  saved all three of Haiku's 0% runs. Done: see Column and result lock above.
 - Likewise, adding a result the expert didn't list (like `escalate_to_expert`) should need her explicit
-  confirmation.
-- If cost matters, Haiku is a credible interviewer once the column guardrail exists: against a reliable expert,
+  confirmation. Done: the lock covers results too.
+- If cost matters, Haiku is a credible interviewer now that the column lock exists: against a reliable expert,
   every rule right in 4 of 6 runs and one lodging miss, for a small fraction of the price.
 - Make the checklist force the open question: when an enum value (here `lodging`) appears in no rule, ask the
   expert whether it follows the same rules as the others. That would have caught the cooperative run 1's miss by

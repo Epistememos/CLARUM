@@ -59,6 +59,18 @@ Not committed yet:
     measure of the interviewer.
 - Tests sorted into `unit/`, `integration/`, `simulated_expert/` and `fixtures/` (see [tests/README.md](tests/README.md)).
 
+## 2026-12-13
+
+- Column lock. An input whose name the expert never wrote stays "inferred" (which blocks completion) until a
+  question shows the exact name and the expert confirms it. The checklist says which name to confirm, the chat
+  shows a "column lock" step when it applies, and a best practice that needs a new column names it before the
+  expert accepts. The prompt tells the interviewer to copy the expert's column names and never rename them.
+- Reran the six withholding Haiku runs with it ($0.22): every run kept the expert's columns, none scored 0%
+  (now 92.3-98.1%, before 0-100%). The code guard was not needed in these runs; the prompt was enough.
+- Result lock, the same for outcomes: a result name the expert never wrote stays "inferred" until a question shows
+  it. Three more Haiku-vs-Haiku withholding runs ($0.07): 100%, 91.6%, 97.2%; all kept her three results. One run
+  still called the rulebook complete after 3 answers.
+
 ## Open issues
 
 From the 2026-12-10 review, most serious first.
@@ -81,9 +93,7 @@ from `PRICES` is costed at the requested model's price.
 
 - Re-map the three rulebooks to the new categories, retake the two graph screenshots, update tour sections 5 and 6.
 - Fix issues 1, 2 and 5.
-- From the simulated expert test: treat the columns the expert names as fixed (renaming or adding one needs her
-  confirmation of the exact name), and the same for results; make the checklist ask about any enum value no rule
-  mentions; enforce one question per turn; add a stricter expert and a second, unrelated rule set.
+- From the simulated expert test: make the checklist ask about any enum value no rule mentions; enforce one question per turn; add a stricter expert and a second, unrelated rule set.
 - A demo mode for hosting: open on the finished demo sessions, live interviews only with the visitor's own key.
 - Run one real workflow with a real expert, and measure: turns needed, gaps the checks caught, whether the compiled
   rules match the expert's past decisions.

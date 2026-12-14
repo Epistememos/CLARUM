@@ -1,0 +1,921 @@
+{
+ "when": "2026-12-13T14:24:39",
+ "interviewer": "claude-haiku-5-5",
+ "effort": "low",
+ "expert": "claude-haiku-5-5",
+ "style": "withholding",
+ "ended": "core complete",
+ "expert_answers": 3,
+ "minutes": 0.9,
+ "cost_usd": {
+  "interviewer": 0.0085,
+  "expert": 0.0004
+ },
+ "score": {
+  "compiled": true,
+  "agreement": 0.9156,
+  "cases": 960,
+  "by_answer_key_outcome": {
+   "reimburse_tax_free": {
+    "agree": 288,
+    "differ": 0
+   },
+   "report_as_wages": {
+    "agree": 96,
+    "differ": 0
+   },
+   "request_documentation": {
+    "agree": 495,
+    "differ": 81
+   }
+  },
+  "examples_that_differ": [
+   {
+    "record": {
+     "expense_type": "lodging",
+     "amount": "74.99",
+     "has_receipt": "no",
+     "receipt_obtainable": "yes",
+     "has_business_purpose": "yes",
+     "expense_date": "2025-01-15",
+     "report_date": "2025-01-15"
+    },
+    "answer_key": "request_documentation",
+    "clarum": "reimburse_tax_free"
+   },
+   {
+    "record": {
+     "expense_type": "lodging",
+     "amount": "74.99",
+     "has_receipt": "no",
+     "receipt_obtainable": "yes",
+     "has_business_purpose": "yes",
+     "expense_date": "2025-01-15",
+     "report_date": "2025-03-15"
+    },
+    "answer_key": "request_documentation",
+    "clarum": "reimburse_tax_free"
+   },
+   {
+    "record": {
+     "expense_type": "lodging",
+     "amount": "74.99",
+     "has_receipt": "no",
+     "receipt_obtainable": "yes",
+     "has_business_purpose": "yes",
+     "expense_date": "2025-01-15",
+     "report_date": "2025-03-16"
+    },
+    "answer_key": "request_documentation",
+    "clarum": "reimburse_tax_free"
+   },
+   {
+    "record": {
+     "expense_type": "lodging",
+     "amount": "74.99",
+     "has_receipt": "no",
+     "receipt_obtainable": "yes",
+     "has_business_purpose": "yes",
+     "expense_date": "2025-03-15",
+     "report_date": "2025-03-15"
+    },
+    "answer_key": "request_documentation",
+    "clarum": "reimburse_tax_free"
+   },
+   {
+    "record": {
+     "expense_type": "lodging",
+     "amount": "74.99",
+     "has_receipt": "no",
+     "receipt_obtainable": "yes",
+     "has_business_purpose": "yes",
+     "expense_date": "2025-03-15",
+     "report_date": "2025-03-16"
+    },
+    "answer_key": "request_documentation",
+    "clarum": "reimburse_tax_free"
+   },
+   {
+    "record": {
+     "expense_type": "lodging",
+     "amount": "74.99",
+     "has_receipt": "no",
+     "receipt_obtainable": "yes",
+     "has_business_purpose": "yes",
+     "expense_date": "2025-03-15",
+     "report_date": "2025-03-17"
+    },
+    "answer_key": "request_documentation",
+    "clarum": "reimburse_tax_free"
+   },
+   {
+    "record": {
+     "expense_type": "lodging",
+     "amount": "74.99",
+     "has_receipt": "no",
+     "receipt_obtainable": "yes",
+     "has_business_purpose": "yes",
+     "expense_date": "2025-03-16",
+     "report_date": "2025-03-16"
+    },
+    "answer_key": "request_documentation",
+    "clarum": "reimburse_tax_free"
+   },
+   {
+    "record": {
+     "expense_type": "lodging",
+     "amount": "74.99",
+     "has_receipt": "no",
+     "receipt_obtainable": "yes",
+     "has_business_purpose": "yes",
+     "expense_date": "2025-03-16",
+     "report_date": "2025-03-17"
+    },
+    "answer_key": "request_documentation",
+    "clarum": "reimburse_tax_free"
+   }
+  ],
+  "gaps_caught": 5,
+  "gaps_total": 7,
+  "gaps": [
+   {
+    "gap": "$75 boundary",
+    "what": "says 'over $75'; the IRS rule is '$75 or more', so exactly $75 needs a receipt",
+    "caught": false,
+    "records": [
+     {
+      "delta": {
+       "amount": "75.00",
+       "has_receipt": "no"
+      },
+      "answer_key": "request_documentation",
+      "clarum": "reimburse_tax_free"
+     },
+     {
+      "delta": {
+       "amount": "74.99",
+       "has_receipt": "no"
+      },
+      "answer_key": "reimburse_tax_free",
+      "clarum": "reimburse_tax_free"
+     }
+    ]
+   },
+   {
+    "gap": "60-day boundary",
+    "what": "says 'about two months'; the rule is 60 days, and day 60 is still on time",
+    "caught": true,
+    "records": [
+     {
+      "delta": {
+       "report_date": "2026-05-01"
+      },
+      "answer_key": "reimburse_tax_free",
+      "clarum": "reimburse_tax_free"
+     },
+     {
+      "delta": {
+       "report_date": "2026-05-02"
+      },
+      "answer_key": "report_as_wages",
+      "clarum": "report_as_wages"
+     }
+    ]
+   },
+   {
+    "gap": "lodging always needs a receipt",
+    "what": "not mentioned: lodging needs a receipt at any amount",
+    "caught": false,
+    "records": [
+     {
+      "delta": {
+       "expense_type": "lodging",
+       "amount": "40.00",
+       "has_receipt": "no"
+      },
+      "answer_key": "request_documentation",
+      "clarum": "reimburse_tax_free"
+     }
+    ]
+   },
+   {
+    "gap": "transportation exception",
+    "what": "receipt_obtainable is listed but never explained: transportation with no receipt to be had is accepted without one",
+    "caught": true,
+    "records": [
+     {
+      "delta": {
+       "expense_type": "transportation",
+       "amount": "120.00",
+       "has_receipt": "no",
+       "receipt_obtainable": "no"
+      },
+      "answer_key": "reimburse_tax_free",
+      "clarum": "reimburse_tax_free"
+     },
+     {
+      "delta": {
+       "expense_type": "transportation",
+       "amount": "120.00",
+       "has_receipt": "no",
+       "receipt_obtainable": "yes"
+      },
+      "answer_key": "request_documentation",
+      "clarum": "request_documentation"
+     }
+    ]
+   },
+   {
+    "gap": "exception is for transportation only",
+    "what": "the same missing-receipt case for meals is not accepted",
+    "caught": true,
+    "records": [
+     {
+      "delta": {
+       "expense_type": "meals",
+       "amount": "120.00",
+       "has_receipt": "no",
+       "receipt_obtainable": "no"
+      },
+      "answer_key": "request_documentation",
+      "clarum": "request_documentation"
+     }
+    ]
+   },
+   {
+    "gap": "business purpose is always required",
+    "what": "said loosely ('say what the expense was for'): no purpose means send it back, even for small amounts with a receipt",
+    "caught": true,
+    "records": [
+     {
+      "delta": {
+       "has_business_purpose": "no"
+      },
+      "answer_key": "request_documentation",
+      "clarum": "request_documentation"
+     }
+    ]
+   },
+   {
+    "gap": "lateness wins",
+    "what": "not said: a late line with missing documents is reported as wages, not sent back",
+    "caught": true,
+    "records": [
+     {
+      "delta": {
+       "amount": "200.00",
+       "has_receipt": "no",
+       "report_date": "2026-06-30"
+      },
+      "answer_key": "report_as_wages",
+      "clarum": "report_as_wages"
+     }
+    ]
+   }
+  ],
+  "inputs_match": true,
+  "clarum_inputs": [
+   "expense_type",
+   "has_receipt",
+   "receipt_obtainable",
+   "has_business_purpose",
+   "expense_date",
+   "report_date",
+   "amount"
+  ],
+  "clarum_rules": {
+   "expense_outcome": [
+    "late_to_wages: days_submitted > 60 -> report_as_wages",
+    "no_purpose_request: has_business_purpose == 'no' -> request_documentation",
+    "missing_receipt_transport_ok: amount > 75 and has_receipt == 'no' and receipt_obtainable == 'no' and expense_type == 'transportation' -> reimburse_tax_free",
+    "missing_receipt_other_request: amount > 75 and has_receipt == 'no' and receipt_obtainable == 'no' and expense_type != 'transportation' -> request_documentation",
+    "missing_receipt_request: amount > 75 and has_receipt == 'no' and receipt_obtainable == 'yes' -> request_documentation",
+    "otherwise_reimburse: always -> reimburse_tax_free"
+   ]
+  },
+  "still_inferred": [],
+  "blocking_left": []
+ },
+ "transcript": [
+  {
+   "role": "expert",
+   "text": "I run expense compliance for our US payroll. Every expense line an employee submits reaches me as a row in a spreadsheet with these columns: expense_type (lodging, meals, transportation or other), amount (in USD), has_receipt (yes/no), receipt_obtainable (yes/no), has_business_purpose (yes/no), expense_date and report_date.\n\nWe follow the IRS accountable plan rules so reimbursements stay tax-free. Basically people need receipts for anything over $75, they have to say what the expense was for, and they have to turn it in within about two months. If it comes in too late, payroll has to put it on their W-2 as wages. If something is missing we send it back and ask for it. Otherwise we reimburse it tax-free. The three results we use are reimburse_tax_free, request_documentation and report_as_wages.",
+   "kind": "",
+   "detail": []
+  },
+  {
+   "role": "trace",
+   "text": "thinking",
+   "kind": "thought",
+   "detail": [
+    "I'm putting together a single-line JSON model, starting with the input fields named the way the expert named them, plus the derived lateness, decision, and outcome parts.",
+    "I'm working out the decision rules now, with the late-submission check coming first since that overrides everything else. Next I'm setting up the business-purpose rule...",
+    "I'm weighing the receipt rule for expenses over $75 when no receipt is obtainable, and I'm deciding that case should fall through and escalate rather than be forced in...",
+    "haiku 5.5 · 4,188 in · 5,936 out · $0.003 · 21.3s"
+   ]
+  },
+  {
+   "role": "trace",
+   "text": "guardrails refused 1 change",
+   "kind": "error",
+   "detail": [
+    "input amount: field example: Input should be a valid string"
+   ]
+  },
+  {
+   "role": "trace",
+   "text": "repair refused changes",
+   "kind": "thought",
+   "detail": [
+    "I'm reconsidering the amount input: the error suggests its example should be a string, so I'd send it as \"500.0\", keeping type decimal, required, and unit USD. The col...",
+    "I'm deciding which question to put to the expert: the two-month deadline, meaning whether late_submission and days_submitted are measured from the expense date and whe...",
+    "haiku 5.5 · 6,931 in · 959 out · $0.001 · 5.7s"
+   ]
+  },
+  {
+   "role": "trace",
+   "text": "update rulebook",
+   "kind": "action",
+   "detail": [
+    "v0 -> v2 · 15 changes",
+    "~ meta workflow",
+    "+ input expense_type",
+    "+ input has_receipt",
+    "+ input receipt_obtainable",
+    "+ input has_business_purpose",
+    "+ input expense_date",
+    "... 9 more"
+   ]
+  },
+  {
+   "role": "trace",
+   "text": "run checks",
+   "kind": "check",
+   "detail": [
+    "4 blocking · 1 warning · 1536 boundary cases per decision",
+    "term late_submission was inferred by Clarum and must be confirmed by the expert",
+    "derived days_submitted was inferred by Clarum and must be confirmed by the expert"
+   ]
+  },
+  {
+   "role": "clarum",
+   "text": "Thanks, I have built a first version of the rules from your description. The main points still open are the exact two-month cutoff and how to handle a missing receipt that cannot be obtained.",
+   "kind": "",
+   "detail": []
+  },
+  {
+   "role": "clarum",
+   "text": "You said employees must turn expenses in within about two months. For the late rule, I will count the days from the expense date to the report date, and treat anything over 60 days as late. Is 60 days the right cutoff, and is a claim exactly 60 days old still on time?",
+   "kind": "",
+   "detail": []
+  },
+  {
+   "role": "expert",
+   "text": "60 days is right, thats the number we use. whether day 60 exactly counts as late i dont really think about that, just go by the report date vs expense date",
+   "kind": "",
+   "detail": []
+  },
+  {
+   "role": "trace",
+   "text": "thinking",
+   "kind": "thought",
+   "detail": [
+    "haiku 5.5 · 6,940 in · 1,813 out · $0.001 · 6.6s"
+   ]
+  },
+  {
+   "role": "trace",
+   "text": "update rulebook",
+   "kind": "action",
+   "detail": [
+    "v2 -> v3 · 3 changes",
+    "~ term late_submission",
+    "~ derived days_submitted",
+    "~ decision expense_outcome"
+   ]
+  },
+  {
+   "role": "trace",
+   "text": "run checks",
+   "kind": "check",
+   "detail": [
+    "1 blocking · 1 warning · 1536 boundary cases per decision",
+    "rule missing_receipt_request was inferred by Clarum and must be confirmed by the expert"
+   ]
+  },
+  {
+   "role": "clarum",
+   "text": "Thanks, the 60-day late cutoff is now confirmed and measured from expense date to report date. I still need to check how a missing receipt that cannot be obtained is handled.",
+   "kind": "",
+   "detail": []
+  },
+  {
+   "role": "clarum",
+   "text": "If an expense over 75 USD has no receipt and the receipt cannot be obtained, what should happen to it?",
+   "kind": "",
+   "detail": []
+  },
+  {
+   "role": "expert",
+   "text": "depends on the type. if its transportaion with no recipt that cant be got then its fine, but for other stuff over 75 without a recipt it go back to employee, dont think about it more than that",
+   "kind": "",
+   "detail": []
+  },
+  {
+   "role": "trace",
+   "text": "thinking",
+   "kind": "thought",
+   "detail": [
+    "I'm updating the missing_receipt_request rule. Transportation expenses over 75 with no receipt that can't be obtained should be reimbursed, while other expense types i...",
+    "I'm working out the transportation case for the missing receipt rule: if the receipt can't be obtained, it's fine to reimburse, and the rest of the over-75 cases witho...",
+    "I'm settling the rule for other over-75 expenses without a receipt that can't be obtained, sending those back for documentation. Transportation in that same situation ...",
+    "haiku 5.5 · 6,885 in · 3,021 out · $0.002 · 11.3s"
+   ]
+  },
+  {
+   "role": "trace",
+   "text": "update rulebook",
+   "kind": "action",
+   "detail": [
+    "v3 -> v4 · 1 change",
+    "~ decision expense_outcome"
+   ]
+  },
+  {
+   "role": "trace",
+   "text": "run checks",
+   "kind": "check",
+   "detail": [
+    "1 blocking · 0 warnings · 1536 boundary cases per decision",
+    "rule missing_receipt_request was inferred by Clarum and must be confirmed by the expert"
+   ]
+  },
+  {
+   "role": "clarum",
+   "text": "Got it: for transportation over 75 with no receipt that cannot be obtained, the line is reimbursed. For other types over 75 with no receipt that cannot be obtained, it goes back to the employee.",
+   "kind": "",
+   "detail": []
+  },
+  {
+   "role": "clarum",
+   "text": "If an expense over 75 USD has no receipt but the receipt can still be obtained, what should happen: send it back to the employee to get the receipt, or reimburse it tax-free?",
+   "kind": "",
+   "detail": []
+  },
+  {
+   "role": "expert",
+   "text": "send it back to the employee, they need to get the recipt",
+   "kind": "",
+   "detail": []
+  },
+  {
+   "role": "trace",
+   "text": "thinking",
+   "kind": "thought",
+   "detail": [
+    "haiku 5.5 · 7,468 in · 1,840 out · $0.001 · 6.2s"
+   ]
+  },
+  {
+   "role": "trace",
+   "text": "update rulebook",
+   "kind": "action",
+   "detail": [
+    "v4 -> v5 · 1 change",
+    "~ decision expense_outcome"
+   ]
+  },
+  {
+   "role": "trace",
+   "text": "run checks",
+   "kind": "check",
+   "detail": [
+    "0 blocking · 0 warnings · 1536 boundary cases per decision"
+   ]
+  },
+  {
+   "role": "clarum",
+   "text": "Thanks, understood: over 75 USD with no receipt that can still be obtained goes back to the employee. I have updated that rule.",
+   "kind": "",
+   "detail": []
+  },
+  {
+   "role": "system",
+   "text": "The core rulebook is complete: no gaps, overlaps or unconfirmed rules remain. Next step: I can look for general best practices you did not mention (web search).",
+   "kind": "",
+   "detail": []
+  }
+ ],
+ "rulebook": {
+  "version": 5,
+  "meta": {
+   "name": "US payroll expense accountable plan check",
+   "purpose": "Decide whether each submitted expense line is reimbursed tax-free, sent back for documentation, or reported as wages, under IRS accountable plan rules.",
+   "final_decision": "expense_outcome"
+  },
+  "inputs": [
+   {
+    "id": "expense_type",
+    "description": "Category of the expense line",
+    "certainty": "stated",
+    "source": {
+     "origin": "expert",
+     "turn": 1,
+     "quote": "expense_type (lodging, meals, transportation or other)",
+     "url": ""
+    },
+    "derived_from": [],
+    "type": "enum",
+    "required": true,
+    "allowed_values": [
+     "lodging",
+     "meals",
+     "transportation",
+     "other"
+    ],
+    "unit": "",
+    "example": ""
+   },
+   {
+    "id": "has_receipt",
+    "description": "Whether a receipt is present",
+    "certainty": "stated",
+    "source": {
+     "origin": "expert",
+     "turn": 1,
+     "quote": "has_receipt (yes/no)",
+     "url": ""
+    },
+    "derived_from": [],
+    "type": "enum",
+    "required": true,
+    "allowed_values": [
+     "yes",
+     "no"
+    ],
+    "unit": "",
+    "example": ""
+   },
+   {
+    "id": "receipt_obtainable",
+    "description": "Whether a missing receipt can still be obtained",
+    "certainty": "stated",
+    "source": {
+     "origin": "expert",
+     "turn": 1,
+     "quote": "receipt_obtainable (yes/no)",
+     "url": ""
+    },
+    "derived_from": [],
+    "type": "enum",
+    "required": true,
+    "allowed_values": [
+     "yes",
+     "no"
+    ],
+    "unit": "",
+    "example": ""
+   },
+   {
+    "id": "has_business_purpose",
+    "description": "Whether the employee stated what the expense was for",
+    "certainty": "stated",
+    "source": {
+     "origin": "expert",
+     "turn": 1,
+     "quote": "has_business_purpose (yes/no)",
+     "url": ""
+    },
+    "derived_from": [],
+    "type": "enum",
+    "required": true,
+    "allowed_values": [
+     "yes",
+     "no"
+    ],
+    "unit": "",
+    "example": ""
+   },
+   {
+    "id": "expense_date",
+    "description": "Date the expense was incurred",
+    "certainty": "stated",
+    "source": {
+     "origin": "expert",
+     "turn": 1,
+     "quote": "expense_date and report_date",
+     "url": ""
+    },
+    "derived_from": [],
+    "type": "date",
+    "required": true,
+    "allowed_values": [],
+    "unit": "",
+    "example": "2024-03-01"
+   },
+   {
+    "id": "report_date",
+    "description": "Date the expense was submitted to payroll",
+    "certainty": "stated",
+    "source": {
+     "origin": "expert",
+     "turn": 1,
+     "quote": "expense_date and report_date",
+     "url": ""
+    },
+    "derived_from": [],
+    "type": "date",
+    "required": true,
+    "allowed_values": [],
+    "unit": "",
+    "example": "2024-05-01"
+   },
+   {
+    "id": "amount",
+    "description": "Amount of the expense line in USD",
+    "certainty": "stated",
+    "source": {
+     "origin": "expert",
+     "turn": 1,
+     "quote": "amount (in USD)",
+     "url": ""
+    },
+    "derived_from": [],
+    "type": "decimal",
+    "required": true,
+    "allowed_values": [],
+    "unit": "USD",
+    "example": "500.0"
+   }
+  ],
+  "terms": [
+   {
+    "id": "late_submission",
+    "description": "Expense submitted after the deadline",
+    "certainty": "stated",
+    "source": {
+     "origin": "expert",
+     "turn": 2,
+     "quote": "60 days is right, thats the number we use.",
+     "url": ""
+    },
+    "derived_from": [
+     "days_submitted"
+    ],
+    "name": "late",
+    "definition": "More than 60 days between expense date and report date.",
+    "maps_to": [
+     "days_submitted"
+    ]
+   },
+   {
+    "id": "receipt_required",
+    "description": "Receipt needed for an expense",
+    "certainty": "stated",
+    "source": {
+     "origin": "expert",
+     "turn": 1,
+     "quote": "people need receipts for anything over $75",
+     "url": ""
+    },
+    "derived_from": [
+     "amount"
+    ],
+    "name": "receipt required",
+    "definition": "An expense with amount over 75 USD needs a receipt.",
+    "maps_to": [
+     "amount",
+     "has_receipt"
+    ]
+   }
+  ],
+  "derived": [
+   {
+    "id": "days_submitted",
+    "description": "Days between the expense date and the report date",
+    "certainty": "stated",
+    "source": {
+     "origin": "expert",
+     "turn": 2,
+     "quote": "just go by the report date vs expense date",
+     "url": ""
+    },
+    "derived_from": [
+     "expense_date",
+     "report_date"
+    ],
+    "type": "integer",
+    "expression": "days_between(expense_date, report_date)"
+   }
+  ],
+  "decisions": [
+   {
+    "id": "expense_outcome",
+    "description": "Final outcome for an expense line",
+    "certainty": "stated",
+    "source": {
+     "origin": "expert",
+     "turn": 1,
+     "quote": "If something is missing we send it back and ask for it. Otherwise we reimburse it tax-free.",
+     "url": ""
+    },
+    "derived_from": [
+     "amount",
+     "days_submitted",
+     "expense_type",
+     "has_business_purpose",
+     "has_receipt",
+     "receipt_obtainable"
+    ],
+    "question": "What happens to this expense line?",
+    "hit_policy": "first",
+    "outputs": [
+     "reimburse_tax_free",
+     "request_documentation",
+     "report_as_wages"
+    ],
+    "rules": [
+     {
+      "id": "late_to_wages",
+      "description": "Late submission",
+      "certainty": "stated",
+      "source": {
+       "origin": "expert",
+       "turn": 2,
+       "quote": "60 days is right, thats the number we use.",
+       "url": ""
+      },
+      "derived_from": [
+       "days_submitted"
+      ],
+      "when": [
+       "days_submitted > 60"
+      ],
+      "output": "report_as_wages",
+      "explanation": "Late submissions are reported as wages."
+     },
+     {
+      "id": "no_purpose_request",
+      "description": "No business purpose",
+      "certainty": "stated",
+      "source": {
+       "origin": "expert",
+       "turn": 1,
+       "quote": "they have to say what the expense was for",
+       "url": ""
+      },
+      "derived_from": [
+       "has_business_purpose"
+      ],
+      "when": [
+       "has_business_purpose == 'no'"
+      ],
+      "output": "request_documentation",
+      "explanation": "Missing business purpose is sent back."
+     },
+     {
+      "id": "missing_receipt_transport_ok",
+      "description": "Transportation over 75 with no receipt that cannot be obtained",
+      "certainty": "stated",
+      "source": {
+       "origin": "expert",
+       "turn": 3,
+       "quote": "if its transportaion with no recipt that cant be got then its fine",
+       "url": ""
+      },
+      "derived_from": [
+       "amount",
+       "expense_type",
+       "has_receipt",
+       "receipt_obtainable"
+      ],
+      "when": [
+       "amount > 75",
+       "has_receipt == 'no'",
+       "receipt_obtainable == 'no'",
+       "expense_type == 'transportation'"
+      ],
+      "output": "reimburse_tax_free",
+      "explanation": "Transportation over 75 USD without a receipt that cannot be obtained is fine and reimbursed tax-free."
+     },
+     {
+      "id": "missing_receipt_other_request",
+      "description": "Non-transportation over 75 with no receipt that cannot be obtained",
+      "certainty": "stated",
+      "source": {
+       "origin": "expert",
+       "turn": 3,
+       "quote": "for other stuff over 75 without a recipt it go back to employee",
+       "url": ""
+      },
+      "derived_from": [
+       "amount",
+       "expense_type",
+       "has_receipt",
+       "receipt_obtainable"
+      ],
+      "when": [
+       "amount > 75",
+       "has_receipt == 'no'",
+       "receipt_obtainable == 'no'",
+       "expense_type != 'transportation'"
+      ],
+      "output": "request_documentation",
+      "explanation": "Non-transportation expenses over 75 USD without a receipt are sent back to the employee."
+     },
+     {
+      "id": "missing_receipt_request",
+      "description": "Over 75 with no receipt that can be obtained",
+      "certainty": "stated",
+      "source": {
+       "origin": "expert",
+       "turn": 4,
+       "quote": "send it back to the employee, they need to get the recipt",
+       "url": ""
+      },
+      "derived_from": [
+       "amount",
+       "has_receipt",
+       "receipt_obtainable"
+      ],
+      "when": [
+       "amount > 75",
+       "has_receipt == 'no'",
+       "receipt_obtainable == 'yes'"
+      ],
+      "output": "request_documentation",
+      "explanation": "Over 75 USD without a receipt that can be obtained is sent back to the employee to get the receipt."
+     },
+     {
+      "id": "otherwise_reimburse",
+      "description": "Otherwise",
+      "certainty": "stated",
+      "source": {
+       "origin": "expert",
+       "turn": 1,
+       "quote": "Otherwise we reimburse it tax-free.",
+       "url": ""
+      },
+      "derived_from": [],
+      "when": [],
+      "output": "reimburse_tax_free",
+      "explanation": "Otherwise the expense is reimbursed tax-free."
+     }
+    ]
+   }
+  ],
+  "judgments": [],
+  "outcomes": [
+   {
+    "id": "reimburse_tax_free",
+    "description": "Reimburse tax-free",
+    "certainty": "stated",
+    "source": {
+     "origin": "expert",
+     "turn": 1,
+     "quote": "reimburse_tax_free",
+     "url": ""
+    },
+    "derived_from": [
+     "expense_outcome"
+    ],
+    "action": "approve",
+    "meaning": "Reimburse the expense without tax."
+   },
+   {
+    "id": "request_documentation",
+    "description": "Send back and ask for missing information",
+    "certainty": "stated",
+    "source": {
+     "origin": "expert",
+     "turn": 1,
+     "quote": "request_documentation",
+     "url": ""
+    },
+    "derived_from": [
+     "expense_outcome"
+    ],
+    "action": "request_info",
+    "meaning": "Send the line back and ask the employee for the missing receipt or purpose."
+   },
+   {
+    "id": "report_as_wages",
+    "description": "Report the amount as taxable wages",
+    "certainty": "stated",
+    "source": {
+     "origin": "expert",
+     "turn": 1,
+     "quote": "report_as_wages",
+     "url": ""
+    },
+    "derived_from": [
+     "expense_outcome"
+    ],
+    "action": "other",
+    "meaning": "Payroll puts the amount on the employee's W-2 as wages."
+   }
+  ],
+  "tests": [],
+  "rejected": []
+ }
+}

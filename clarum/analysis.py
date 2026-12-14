@@ -139,7 +139,13 @@ def _structure(wf: Workflow) -> list[Issue]:
 def _traceability(wf: Workflow) -> list[Issue]:
     issues: list[Issue] = []
     for kind, e in wf.elements():
-        if e.certainty == "inferred":
+        if e.certainty == "inferred" and kind == "input":
+            issues.append(Issue("unconfirmed", "blocking", f"input {e.id} was inferred by Clarum: ask whether the expert's "
+                                f"data has a column named exactly '{e.id}' (show that name in the question)", [e.id]))
+        elif e.certainty == "inferred" and kind == "outcome":
+            issues.append(Issue("unconfirmed", "blocking", f"result {e.id} was inferred by Clarum: ask whether the expert "
+                                f"uses a result named exactly '{e.id}' (show that name in the question)", [e.id]))
+        elif e.certainty == "inferred":
             issues.append(Issue("unconfirmed", "blocking", f"{kind} {e.id} was inferred by Clarum and must be confirmed by the expert", [e.id]))
         elif e.certainty == "suggested":
             issues.append(Issue("pending_suggestion", "blocking", f"{kind} {e.id} is a suggested best practice awaiting accept/reject", [e.id]))

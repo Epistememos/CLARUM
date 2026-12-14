@@ -93,6 +93,9 @@ Screenshots and a tour of every screen: [docs/screenshots](docs/screenshots/READ
   the question the expert just answered.
 - **No silent changes.** A stated or confirmed element cannot be modified or deleted unless the expert was just asked
   about it, or just said so in their own words. Every change is in the changelog with before/after.
+- **Column and result lock.** Inputs are the columns of the expert's data and outcomes are the results their systems
+  receive, so a name the expert never wrote stays "inferred" until a question shows that exact name and the expert
+  confirms it. No silent renames, no results the expert didn't list.
 - **Never guess at run time.** The generated code returns `ESCALATE` when no rule applies, rules conflict, a needed
   value is missing (a missing value is never silently read as false) or a judgment step has no judge, and
   `INVALID_INPUT` for bad or missing required fields. Inputs are never defaulted.
@@ -131,13 +134,14 @@ The expert is played by Claude Sonnet 5.5 in these runs. What the test showed:
 - It often asks two or three things at once.
 - In one run Haiku renamed one of the expert's spreadsheet columns (`amount` became `expense_amount`), so the
   rulebook couldn't read her data (the 0% run), even though its rules were 98% right. It renamed or added a column
-  in two more runs where Haiku also played the expert. Opus never did.
+  in two more runs where Haiku also played the expert. Opus never did. In six reruns with the column lock (see
+  Guardrails), Haiku kept her exact column names every time.
 
 ## Cost notes
 
 The default is Claude Opus 5.5 at low effort. A full interview (about 15 questions, a best-practice search and a test
 round) can come close to $1; the core interview alone cost $0.26-0.46 in the simulated expert test. Claude Haiku 5.5
-found the rules nearly as well for about $0.02 an interview, but see the column problem above. Each request sends
+found the rules nearly as well for about $0.02 an interview. Each request sends
 the current model, the checklist and the last 12 messages, not the whole transcript, so request size stays bounded.
 The system prompts are cached.
 
@@ -149,7 +153,5 @@ The system prompts are cached.
 - Coverage uses boundary sampling, not a solver, so "never fires" is a warning, not a proof.
 - Judgment steps escalate when run without a judge. An LLM judge with logging is the next step.
 - Lookups against reference tables (vendor lists, etc.) are not modelled yet.
-- The expert's column and result names are not locked. The interviewer can rename one or add one, and accepts a new
-  one as soon as the expert agrees. Next: renaming or adding needs the expert to confirm the exact name.
 - Nothing forces the open question "does this category follow different rules?". Next: the checklist flags any
   category value no rule mentions.
