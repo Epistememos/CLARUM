@@ -78,16 +78,28 @@ Not committed yet:
   rules (new input field `follows_general_rules`). Six Haiku-vs-Sonnet runs ($0.22): five at 100%, one at 95.3%
   (the $75 boundary); none missed lodging, which 4 of the 9 previous Haiku runs had.
 
+## 2026-12-15
+
+- Fixed review issue 2: the regression suite can no longer save a result the expert said was wrong. The answer to
+  a review case records the result the expert wants (a "Correct result is X" option, the proposed fix, or a free
+  answer naming one result). After the rulebook is updated the case is rerun; if it still disagrees it goes back to
+  the expert, and approving the round is refused until it agrees.
+- Fixed review issue 3: a quote must be at least two words and 6 characters, and an answer that starts with "no"
+  can't confirm an element the model left unchanged (or confirm a column or result name).
+- Reran Haiku vs Sonnet: four runs finished (100, 100, 97.2, 95.0%, all 7 gaps caught, 4 to 11 answers) before the
+  API credit ran out; the two cut-off runs were deleted. The new "no" check never had to step in. The two misses
+  were rule order: a transportation expense with no business purpose got through, and a late line with no business
+  purpose was sent back instead of reported as wages.
+
 ## Open issues
 
 From the 2026-12-10 review, most serious first.
 
 1. A best-practice suggestion is marked rejected when the model only asks a follow-up question, before the
    expert has decided (`engine._answer_suggestion`).
-2. The regression suite can save an outcome the expert said was wrong: a review case is marked resolved even
-   when the model was not changed (`testing.answer_review`, `testing.approve_round`).
-3. The quote check is weak: any quote of 3 characters or more counts as the expert's words, and "confirmed" is
-   granted to anything named in the last question, whatever the expert answered (`guard.quote_found`).
+2. (fixed 2026-12-15) The regression suite could save an outcome the expert said was wrong.
+3. (fixed 2026-12-15) The quote check was weak, and "confirmed" was granted whatever the expert answered. Still
+   a heuristic: an answer that disagrees without starting with "no" is not caught.
 4. When a call pauses twice (web search), the earlier part of the answer is dropped (`llm.LLM.call`).
 5. A failed model call leaves the expert's message with no reply, and retrying duplicates it. Errors other than
    API and budget errors are not saved (`app.act`).
@@ -99,7 +111,7 @@ from `PRICES` is costed at the requested model's price.
 ## Next
 
 - Re-map the three rulebooks to the new categories, retake the two graph screenshots, update tour sections 5 and 6.
-- Fix issues 1, 2 and 5.
+- Fix issues 1 and 5.
 - From the simulated expert test: enforce one question per turn; add a stricter expert and a second, unrelated rule set.
 - A demo mode for hosting: open on the finished demo sessions, live interviews only with the visitor's own key.
 - Run one real workflow with a real expert, and measure: turns needed, gaps the checks caught, whether the compiled

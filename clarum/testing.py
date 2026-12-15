@@ -11,11 +11,12 @@
 from __future__ import annotations
 
 import json
+import re
 
 from . import compiler, prompts
-from .engine import (Question, Session, TestRun, _dialogue, _llm, _model_json, interviewer_turn, refresh_analysis,
-                     trace_call)
-from .ir import TestCase
+from .engine import (Question, Session, TestRun, _dialogue, _llm, _model_json, _names, interviewer_turn,
+                     refresh_analysis, trace_call)
+from .ir import SYSTEM_OUTCOMES, TestCase
 from .render import rulebook_markdown
 
 
@@ -145,6 +146,8 @@ def _ask_next_review(s: Session) -> None:
         label = {"tester_misread": "The rulebook wording was misunderstood",
                  "logic_mismatch": "The code may not do what you intended",
                  "needs_expert": "I need your decision"}.get(c["verdict"], "Please check")
+        if c.get("still_wrong"):
+            label = f"Still wrong after the update: you said the correct result is `{c['expected_by_expert']}`"
         record = ", ".join(f"{k}={v}" for k, v in c["record"].items())
         text = (f"{label}. Case *{c['name']}* ({c['kind']})\n\nRecord: {record}\n\n"
                 f"Code result: `{c['actual_outcome']}` ({c['actual_reason']}). Independent reading predicted: "
@@ -160,10 +163,41 @@ def _ask_next_review(s: Session) -> None:
         s.say(text)
         return
     s.question = None
-    s.phase = "testing"
     rerun(s)
+    if _reopen_mismatches(s):
+        return
+    s.phase = "testing"
     s.say("Review finished and all cases were re-run on the updated code. Check the Tests tab, then approve the round "
           "(or run another round).", "system")
+
+
+def _expected_from_answer(s: Session, c: dict, text: str) -> str | None:
+    """The outcome the expert says is right for this case, or None when the answer does not say."""
+    t = text.strip()
+    m = re.fullmatch(r"correct result is (\S+)", t, re.I)
+    if m:
+        return m.group(1)
+    if t.lower() == "apply the proposed fix":
+        return c.get("intended_outcome") or None
+    known = set(s.workflow.final_outcomes()) | set(SYSTEM_OUTCOMES) | {c["actual_outcome"], c["predicted_outcome"]}
+    said = {o for o in known if o and _names(t, o.lower())}
+    return said.pop() if len(said) == 1 else None
+
+
+def _reopen_mismatches(s: Session) -> int:
+    """Cases whose code result is not what the expert said go back to the expert, never into the suite."""
+    cases = s.test_runs[-1].cases if s.test_runs else []
+    wrong = [c for c in cases if c.get("expected_by_expert") and c["actual_outcome"] != c["expected_by_expert"]]
+    for c in wrong:
+        c["review"], c["still_wrong"] = "open", True
+    if wrong:
+        s.review_queue = [c["name"] for c in wrong]
+        s.phase = "test_review"
+        s.trace("check", "compare with your answers", [f"{c['name']}: code says {c['actual_outcome']}, you said "
+                                                       f"{c['expected_by_expert']}" for c in wrong[:5]])
+        s.say(f"{len(wrong)} case(s) still do not give the result you said. I will ask about each again.", "system")
+        _ask_next_review(s)
+    return len(wrong)
 
 
 def answer_review(s: Session, text: str) -> None:
@@ -178,6 +212,8 @@ def answer_review(s: Session, text: str) -> None:
         interviewer_turn(s, text, note)
         c["review"] = "resolved"
         c["expert_answer"] = text
+        c["expected_by_expert"] = _expected_from_answer(s, c, text) or c.get("expected_by_expert")
+        c["still_wrong"] = False
         c["model_changed"] = s.workflow.version != before
         if s.review_queue and s.review_queue[0] == c["name"]:
             s.review_queue.pop(0)
@@ -196,11 +232,16 @@ def coverage_of(s: Session, cases: list[dict]) -> tuple[set[str], list[str]]:
     return fired, [rid for rid in all_rule_ids(s) if rid not in fired]
 
 
-def approve_round(s: Session) -> None:
-    """The expert approves the current behaviour: cases become the regression suite."""
+def approve_round(s: Session) -> bool:
+    """The expert approves the current behaviour: cases become the regression suite.
+
+    Refused while a case gives a different result from the one the expert said is right: those go back to review.
+    """
     if not s.test_runs:
-        return
+        return False
     rerun(s)
+    if _reopen_mismatches(s):
+        return False
     run = s.test_runs[-1]
     tests = []
     for i, c in enumerate(run.cases, 1):
@@ -221,3 +262,4 @@ def approve_round(s: Session) -> None:
     if untested:
         msg += f" Warning: these rules are not covered by any test: {', '.join(untested)}."
     s.say(msg + " You can now export the rulebook, code and knowledge graph.", "system")
+    return True

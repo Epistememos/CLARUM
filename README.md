@@ -89,13 +89,17 @@ Screenshots and a tour of every screen: [docs/screenshots](docs/screenshots/READ
 ## Guardrails (enforced in code, not just in prompts)
 
 - **No invented rules.** "stated" requires a verbatim quote from the expert, otherwise the element is downgraded to
-  "inferred", which blocks completion until confirmed. "confirmed" is only accepted for ids that were the subject of
-  the question the expert just answered.
+  "inferred", which blocks completion until confirmed. A quote must be at least two words ("yes" proves nothing).
+  "confirmed" is only accepted for ids that were the subject of the question the expert just answered, and not when
+  the expert answered "no" and the element was left unchanged.
 - **No silent changes.** A stated or confirmed element cannot be modified or deleted unless the expert was just asked
   about it, or just said so in their own words. Every change is in the changelog with before/after.
 - **Column and result lock.** Inputs are the columns of the expert's data and outcomes are the results their systems
   receive, so a name the expert never wrote stays "inferred" until a question shows that exact name and the expert
   confirms it. No silent renames, no results the expert didn't list.
+- **The regression suite keeps only what the expert said.** When the expert says a test case should give another
+  result, the case is rerun after the update; if the code still disagrees, it goes back to the expert, and the round
+  cannot be approved until it agrees.
 - **Never guess at run time.** The generated code returns `ESCALATE` when no rule applies, rules conflict, a needed
   value is missing (a missing value is never silently read as false) or a judgment step has no judge, and
   `INVALID_INPUT` for bad or missing required fields. Inputs are never defaulted.

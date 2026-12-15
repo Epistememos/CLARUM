@@ -164,8 +164,12 @@ def _enforce_certainty(s: Session, e: Element, old: Element | None, targets: set
         return None
 
     if old is not None and _content(old) == _content(e):
-        # unchanged content: keep the old traceability unless legitimately upgraded
-        upgraded = (e.certainty == "confirmed" and targeted) or (
+        # unchanged content: keep the old traceability unless legitimately upgraded. An expert who said "no"
+        # did not confirm it: the element must change to what they said instead.
+        said_no = guard.says_no(latest)
+        if e.certainty == "confirmed" and targeted and said_no and old.certainty != "confirmed":
+            s.trace("check", "not confirmed", [f"{e.id}: the expert said no, so it stays {old.certainty} until it is changed"])
+        upgraded = (e.certainty == "confirmed" and targeted and not said_no) or (
             e.certainty == "stated" and old.certainty == "inferred" and guard.quote_found(e.source.quote, corpus))
         if not upgraded:
             e.certainty, e.source = old.certainty, old.source
@@ -208,7 +212,7 @@ def _name_given(s: Session, e: Element, old: Element | None, targets: set[str]) 
     if _names(expert_corpus(s), e.id):
         return True
     q = s.question
-    return q is not None and e.id in targets and _names(q.text, e.id)
+    return q is not None and e.id in targets and _names(q.text, e.id) and not guard.says_no(latest_expert(s))
 
 
 def apply_changes(s: Session, changes: list[dict], targets: set[str], by: str = "llm", mode: str = "normal") -> tuple[int, list[str]]:

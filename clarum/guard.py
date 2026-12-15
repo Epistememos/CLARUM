@@ -26,9 +26,20 @@ def _norm(s: str) -> str:
 
 
 def quote_found(quote: str, corpus: str) -> bool:
-    """True if the quote is (after normalising case/punctuation) a substring of what the expert wrote."""
+    """True if the quote is (after normalising case/punctuation) a substring of what the expert wrote.
+
+    A quote must be at least two words and 6 characters ("60 days"): "yes" or "ok" would match almost anything.
+    """
     q = _norm(quote)
-    return len(q) >= 3 and q in _norm(corpus)
+    return len(q) >= 6 and len(q.split()) >= 2 and q in _norm(corpus)
+
+
+_NO = re.compile(r"^\W*(no|nope|nah|not (really|quite|exactly)|wrong|incorrect|that'?s (wrong|not right))\b", re.I)
+
+
+def says_no(answer: str) -> bool:
+    """True if the expert's answer starts by turning the question down ("no, it's 60 days")."""
+    return bool(_NO.match(answer or ""))
 
 
 def wrap_expert(text: str) -> str:

@@ -187,3 +187,65 @@ def test_full_flow_with_fake_llm(monkeypatch):
     assert {"thought", "action", "check"} <= kinds
     titles = [m.text for m in s.transcript if m.role == "trace"]
     assert "update rulebook" in titles and "run checks" in titles and "save regression suite" in titles
+
+
+def test_short_quotes_do_not_count():
+    from clarum import guard
+    assert not guard.quote_found("yes", "yes thats right")
+    assert guard.quote_found("60 days", "its 60 days, more than that is late")
+
+
+def test_a_no_does_not_confirm():
+    s = session_with_text("Each row has amount and has_receipt. Receipts are required above 50 EUR.")
+    inferred = {"type": "decimal", "description": "limit", "certainty": "inferred", "source": {"origin": "llm_inference"}}
+    engine.apply_changes(s, [ch("input", "amount", inferred)], set())
+    s.question = engine.Question(text="Is the amount in EUR?", targets=["amount"])
+    s.turn = 2
+    s.transcript.append(engine.Message(role="expert", text="no, its in USD", turn=2))
+    # unchanged and marked confirmed after a "no": refused
+    engine.apply_changes(s, [ch("input", "amount", {**inferred, "certainty": "confirmed"})], {"amount"})
+    assert s.workflow.inputs[0].certainty == "inferred"
+    assert any(m.text == "not confirmed" for m in s.transcript if m.role == "trace")
+    # changed to what the expert said: confirmed
+    engine.apply_changes(s, [ch("input", "amount", {**inferred, "unit": "USD", "certainty": "confirmed"})], {"amount"})
+    assert s.workflow.inputs[0].certainty == "confirmed"
+
+
+def test_a_no_does_not_confirm_a_column_name():
+    s = session_with_text("Each row has expense_type and amount.")
+    data = {"type": "decimal", "certainty": "inferred", "source": {"origin": "llm_inference"}}
+    engine.apply_changes(s, [ch("input", "expense_amount", data)], set())
+    s.question = engine.Question(text="Is the column named exactly expense_amount?", targets=["expense_amount"])
+    s.turn = 2
+    s.transcript.append(engine.Message(role="expert", text="nope, its amount", turn=2))
+    engine.apply_changes(s, [ch("input", "expense_amount", {**data, "description": "x", "certainty": "confirmed"})],
+                         {"expense_amount"})
+    assert s.workflow.inputs[0].certainty == "inferred"
+
+
+def test_suite_never_saves_a_result_the_expert_rejected(monkeypatch):
+    s = engine.Session()
+    s.workflow = expense_workflow()
+    late = {"name": "R1.01 late entertainment", "kind": "trap",
+            "record": {"amount": "500", "has_receipt": "yes", "category": "entertainment",
+                       "expense_date": "2025-03-01", "submission_date": "2025-05-01"},
+            "judgment_values": {}, "predicted_outcome": "flag", "verdict": "needs_expert", "intended_outcome": "flag",
+            "explanation": "", "fix_suggestion": "", "question_for_expert": "Flag or reject?", "targets": []}
+    s.test_runs = [engine.TestRun(round=1, cases=[late])]
+    late = s.test_runs[0].cases[0]  # the run keeps its own copy
+    testing.rerun(s)
+    assert late["actual_outcome"] == "reject"
+    s.review_queue, s.phase = [late["name"]], "test_review"
+    testing._ask_next_review(s)
+    monkeypatch.setattr(testing, "interviewer_turn", lambda s, text, note="": None)  # the model changes nothing
+
+    engine.handle_expert_message(s, "Correct result is flag")
+    # the code still says reject: the case comes back instead of being saved
+    assert s.phase == "test_review" and s.question and s.question.kind == "test_review"
+    assert "Still wrong" in s.question.text
+    assert testing.approve_round(s) is False and not s.workflow.tests
+
+    engine.handle_expert_message(s, "ok you're right, reject is correct")  # free text naming one result
+    assert s.phase == "testing"
+    assert testing.approve_round(s) is True
+    assert [t.expected_outcome for t in s.workflow.tests] == ["reject"]
