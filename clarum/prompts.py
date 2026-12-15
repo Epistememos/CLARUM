@@ -22,6 +22,9 @@ Element kinds and their extra fields:
 - decision: a decision table. {{question, hit_policy, outputs: [allowed output values], rules: [rule, ...]}}
   hit_policy: "unique" = exactly one rule may match; "first" = rules in priority order, first match wins
   (use it for exceptions/overrides); "collect" = list of the outputs of all matching rules (e.g. findings).
+  precedence (hit policy "first"): ["rule_a>rule_b", ...], the expert's answers to "when both apply, which wins?".
+  The checklist blocks while two rules with different outputs both apply to a case and the expert has not said
+  which wins. Ask with the example case ("a line that is late AND has no receipt: wages or send back?").
   rule = {{id, when: [expression, ...] (all must be true; [] means always), output, explanation (plain English),
   description, certainty, source, derived_from}}
   A rule with when=[] is an "otherwise" rule: add one only if the expert explicitly said what happens otherwise.

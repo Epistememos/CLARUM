@@ -271,6 +271,14 @@ def coverage(wf: Workflow, module=None) -> tuple[list[Issue], dict]:
     if module is None:
         module = compiler.load(compiler.compile_workflow(wf))
     samples = _samples(_candidates(wf))
+    # "first" decisions stop at the first match, so a copy that collects every match shows which rules compete
+    firsts = [d for d in wf.decisions if d.hit_policy == "first" and len(d.rules) > 1]
+    collecting = {}
+    for d in firsts:
+        v = wf.model_copy(deep=True)
+        next(x for x in v.decisions if x.id == d.id).hit_policy = "collect"
+        collecting[d.id] = compiler.load(compiler.compile_workflow(v))
+    conflicts: dict[tuple, dict] = {}
     fired: dict[str, int] = {r.id: 0 for d in wf.decisions for r in d.rules}
     gaps: dict[str, dict] = {}
     overlaps: dict[tuple, dict] = {}
@@ -293,12 +301,35 @@ def coverage(wf: Workflow, module=None) -> tuple[list[Issue], dict]:
             if res["status"] == "ambiguous" and own:
                 key = (d.id, res["reason"])
                 overlaps.setdefault(key, _fmt(s))
+        for d in firsts:
+            res = collecting[d.id].run(record, judge=judge, node=d.id)
+            matched = next((t.get("matched", []) for t in res["trace"] if t.get("node") == d.id), [])
+            rules = {r.id: r for r in d.rules}
+            for i, a in enumerate(matched):
+                for b in matched[i + 1:]:
+                    ra, rb = rules[a], rules[b]
+                    if ra.when and rb.when and ra.output != rb.output:  # an "otherwise" rule obviously comes last
+                        conflicts.setdefault((d.id, a, b), _fmt(s))
 
     issues: list[Issue] = []
     for did, ex in gaps.items():
         issues.append(Issue("gap", "blocking", f"decision {did}: no rule says what to do in some cases (example below)", [did], ex))
     for (did, reason), ex in list(overlaps.items())[:10]:
         issues.append(Issue("overlap", "blocking", reason, [did], ex))
+    decisions = {d.id: d for d in wf.decisions}
+    for (did, a, b), ex in conflicts.items():
+        d = decisions[did]
+        out = {r.id: r.output for r in d.rules}
+        if f"{a}>{b}" in d.precedence:
+            continue
+        if f"{b}>{a}" in d.precedence:
+            msg = (f"decision {did}: the expert said rule {b} wins over {a}, but {a} comes first, so {a} wins. "
+                   f"Move {b} before {a}")
+        else:
+            msg = (f"decision {did}: rules {a} ({out[a]}) and {b} ({out[b]}) both apply to some cases (example below); "
+                   f"{a} wins only because it comes first. Ask the expert which should win, put that rule first, and "
+                   f"record it in {did}.precedence as '{a}>{b}' or '{b}>{a}'")
+        issues.append(Issue("precedence", "blocking", msg, [a, b, did], ex))
     for d in wf.decisions:
         for r in d.rules:
             if fired.get(r.id, 0) == 0:

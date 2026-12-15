@@ -28,6 +28,8 @@ def expense_workflow() -> Workflow:
             ),
             Decision(
                 id="final_decision", question="What happens to the report?", hit_policy="first",
+                precedence=["reject_late>flag_entertainment", "reject_no_receipt>flag_entertainment",
+                            "reject_no_receipt>approve_rest", "flag_entertainment>approve_rest"],
                 outputs=["approve", "reject", "flag"], certainty="confirmed", source=S,
                 rules=[
                     Rule(id="reject_late", when=["days_late > 30"], output="reject", certainty="confirmed", source=S, explanation="Late submissions are rejected"),

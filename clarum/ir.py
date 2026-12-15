@@ -95,6 +95,8 @@ class Decision(Element):
     hit_policy: Literal["unique", "first", "collect"] = "unique"
     outputs: list[str]
     rules: list[Rule] = Field(default_factory=list)
+    # hit policy "first": "rule_a>rule_b" means the expert said rule_a wins when both apply
+    precedence: list[str] = Field(default_factory=list)
 
 
 class Judgment(Element):

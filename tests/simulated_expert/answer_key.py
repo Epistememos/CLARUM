@@ -49,7 +49,8 @@ def accountable_plan() -> Workflow:
                          description="Days between the expense and the report", certainty="confirmed", source=S)],
         decisions=[
             Decision(id="documentation", question="Is the expense properly documented?", hit_policy="first",
-                     outputs=["complete", "incomplete"], certainty="confirmed", source=S, rules=[
+                     outputs=["complete", "incomplete"], certainty="confirmed", source=S,
+                     precedence=["no_purpose>transport_exception", "transport_exception>receipt_75"], rules=[
                          r("no_purpose", ["not has_business_purpose"], "incomplete", "A written business purpose is always required"),
                          r("lodging_receipt", ["expense_type == 'lodging'", "not has_receipt"], "incomplete",
                            "Lodging always needs a receipt, whatever the amount"),
@@ -59,7 +60,8 @@ def accountable_plan() -> Workflow:
                          r("documented", [], "complete", "Everything required is there"),
                      ]),
             Decision(id="final_decision", question="What happens to the expense line?", hit_policy="first",
-                     outputs=["reimburse_tax_free", "request_documentation", "report_as_wages"], certainty="confirmed", source=S, rules=[
+                     outputs=["reimburse_tax_free", "request_documentation", "report_as_wages"], certainty="confirmed", source=S,
+                     precedence=["late>missing_docs"], rules=[
                          r("late", ["days_to_report > 60"], "report_as_wages", "Accounted for more than 60 days after the expense"),
                          r("missing_docs", ["documentation == 'incomplete'"], "request_documentation", "Something required is missing"),
                          r("ok", [], "reimburse_tax_free", "Meets the accountable plan rules"),

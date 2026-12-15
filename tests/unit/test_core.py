@@ -115,3 +115,16 @@ def test_choice_counts_as_mentioned_in_a_list():
     wf.decisions[1].rules[2].when = ["category in ['entertainment', 'travel']", "amount >= 200"]
     issues = [i for i in analysis.analyze(wf)[0] if i.code == "unmentioned_values"]
     assert len(issues) == 1 and "'meals'" in issues[0].message and "'travel'" not in issues[0].message
+
+
+def test_competing_rules_block_until_the_expert_says_which_wins():
+    wf = expense_workflow()
+    fd = wf.decisions[1]
+    fd.precedence.remove("reject_late>flag_entertainment")
+    issues = [i for i in analysis.analyze(wf)[0] if i.code == "precedence"]
+    assert len(issues) == 1 and issues[0].element_ids[:2] == ["reject_late", "flag_entertainment"]
+    assert issues[0].example and issues[0].severity == "blocking"  # a concrete late entertainment case
+
+    fd.precedence.append("flag_entertainment>reject_late")  # the expert said the flag wins, but the order disagrees
+    issues = [i for i in analysis.analyze(wf)[0] if i.code == "precedence"]
+    assert len(issues) == 1 and "Move flag_entertainment before reject_late" in issues[0].message

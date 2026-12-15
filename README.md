@@ -56,7 +56,11 @@ The tests run offline, with no API calls: `.venv\Scripts\python -m pytest`
 
 The interview cannot finish while the checklist has a blocking issue. The checklist is **computed by code**,
 not by the LLM: it compiles the model and runs it on thousands of systematically generated boundary cases to find
-gaps (no rule applies), overlaps (two rules apply in a "unique" table) and rules that never fire.
+gaps (no rule applies), overlaps (two rules apply in a "unique" table) and rules that never fire. It also blocks
+while two rules with different results both apply to a case and the expert hasn't said which one wins, and while a
+choice of a list (an expense type, say) is in no rule and not confirmed to follow the general rules.
+
+The offline tests run on every push (GitHub Actions); they need no API key.
 
 ## Architecture
 

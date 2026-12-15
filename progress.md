@@ -91,6 +91,18 @@ Not committed yet:
   were rule order: a transportation expense with no business purpose got through, and a late line with no business
   purpose was sent back instead of reported as wages.
 
+- The offline tests now run on every push (GitHub Actions, `.github/workflows/tests.yml`).
+- Which rule wins: in a decision where the first matching rule wins, the checklist blocks while two rules with
+  different results both apply to a case (it shows one) and the expert hasn't said which should win. The answer
+  is recorded in the decision's `precedence` ("late>missing_docs"); an order that contradicts it is flagged too.
+  On the IRS answer key it finds exactly three competing pairs, including the two behind the last runs' misses.
+  Six Haiku-vs-Sonnet runs with it ($0.39): 100, 100, 99.1, 95.3, 95.3, 94.4%. No run got the order wrong any
+  more (lateness now wins in every run), but interviews took about twice as many answers (6 to 22, median 15,
+  against 4 to 11) and cost twice as much, and overall agreement did not go up: the misses moved to the $75
+  boundary (two runs) and, in one run, the receipt rule itself. Haiku tends to build one flat table with many
+  rules, which makes many competing pairs (up to 10). Next: group the pairs into one question per rule ("does
+  lateness win over every documentation problem?") instead of one per pair.
+
 ## Open issues
 
 From the 2026-12-10 review, most serious first.
