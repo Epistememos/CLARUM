@@ -21,6 +21,7 @@ from decimal import Decimal
 from . import compiler
 from . import expr as X
 from .ir import Workflow
+from .messages import unknown_placeholders
 
 MAX_SAMPLES = 3000
 
@@ -88,6 +89,12 @@ def _structure(wf: Workflow) -> list[Issue]:
         if i.type == "enum" and not i.allowed_values:
             issues.append(Issue("enum_values", "blocking", f"input {i.id} is a list of choices but its allowed values are not defined", [i.id]))
     issues += _unmentioned_values(wf)
+    for o in wf.outcomes:
+        if o.message is not None:
+            bad = unknown_placeholders(wf, o.message)
+            if bad:
+                issues.append(Issue("bad_placeholder", "blocking", f"the message for {o.id} uses "
+                                    f"{', '.join('{' + b + '}' for b in bad)}, which the rulebook does not know", [o.id]))
 
     # cycles
     state: dict[str, int] = {}
@@ -317,19 +324,25 @@ def coverage(wf: Workflow, module=None) -> tuple[list[Issue], dict]:
     for (did, reason), ex in list(overlaps.items())[:10]:
         issues.append(Issue("overlap", "blocking", reason, [did], ex))
     decisions = {d.id: d for d in wf.decisions}
+    # one question per rule, not per pair: "does lateness win over every documentation problem?"
+    open_by_rule: dict[tuple, list] = {}
     for (did, a, b), ex in conflicts.items():
-        d = decisions[did]
-        out = {r.id: r.output for r in d.rules}
-        if f"{a}>{b}" in d.precedence:
+        p = decisions[did].precedence
+        if f"{a}>{b}" in p or f"{a}>*" in p:
             continue
-        if f"{b}>{a}" in d.precedence:
-            msg = (f"decision {did}: the expert said rule {b} wins over {a}, but {a} comes first, so {a} wins. "
-                   f"Move {b} before {a}")
-        else:
-            msg = (f"decision {did}: rules {a} ({out[a]}) and {b} ({out[b]}) both apply to some cases (example below); "
-                   f"{a} wins only because it comes first. Ask the expert which should win, put that rule first, and "
-                   f"record it in {did}.precedence as '{a}>{b}' or '{b}>{a}'")
-        issues.append(Issue("precedence", "blocking", msg, [a, b, did], ex))
+        if f"{b}>{a}" in p or f"{b}>*" in p:
+            issues.append(Issue("precedence", "blocking", f"decision {did}: the expert said rule {b} wins over {a}, but "
+                                f"{a} comes first, so {a} wins. Move {b} before {a}", [a, b, did], ex))
+            continue
+        open_by_rule.setdefault((did, a), []).append((b, ex))
+    for (did, a), rivals in open_by_rule.items():
+        out = {r.id: r.output for r in decisions[did].rules}
+        names = ", ".join(f"{b} ({out[b]})" for b, _ in rivals)
+        msg = (f"decision {did}: rule {a} ({out[a]}) wins over {names} only because it comes first; they all apply to "
+               f"some cases (example below). Ask the expert in one question whether {a} should win over all of them. "
+               f"If yes, record '{a}>*' in {did}.precedence; if not, record each answer as '{a}>rule' or 'rule>{a}' "
+               f"and put the winner first")
+        issues.append(Issue("precedence", "blocking", msg, [a, *(b for b, _ in rivals), did], rivals[0][1]))
     for d in wf.decisions:
         for r in d.rules:
             if fired.get(r.id, 0) == 0:

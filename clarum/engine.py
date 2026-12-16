@@ -86,6 +86,7 @@ class Session(BaseModel):
     issues: list[dict] = Field(default_factory=list)
     stats: dict = Field(default_factory=dict)
     last_errors: list[str] = Field(default_factory=list)
+    message_drafts: dict[str, dict] = Field(default_factory=dict)  # outcome id -> draft template, not yet approved
 
     def trace(self, kind: str, title: str, detail: list[str] | None = None) -> None:
         """A process step shown in the chat: thought (grey), action/check (green), error (rose)."""
@@ -157,6 +158,11 @@ def _enforce_certainty(s: Session, e: Element, old: Element | None, targets: set
     targeted = e.id in targets or (parent is not None and parent in targets)
     if e.source.turn is None:
         e.source.turn = s.turn
+
+    if mode == "expert_edit":  # the expert wrote or approved it in the app, not through the chat
+        e.certainty = "confirmed"
+        e.source.origin, e.source.quote = "expert", "edited and saved by the expert"
+        return None
 
     if mode == "accept_suggestion":  # the expert explicitly accepted this best practice
         e.certainty = "confirmed"
@@ -561,6 +567,50 @@ def _after_suggestions(s: Session) -> None:
         s.phase = "testing"
         s.say("Rulebook ready for testing. Next: an independent model will read only the rulebook and write test cases "
               "(including trick cases); I will compare its predictions with the compiled code.", "system")
+
+
+# ---------------------------------------------------------------------------------------
+# message templates (what to send once a result is decided)
+
+def draft_messages(s: Session) -> None:
+    """One model call drafts a template per final result; nothing enters the rulebook until the expert saves it."""
+    from .messages import known_names
+    wf = s.workflow
+    finals = set(wf.final_outcomes())
+    if not finals:
+        return
+    llm = _llm(s)
+    names = sorted(known_names(wf) - {"outcome", "reasons"})
+    user = (f"<workflow_model>\n{_model_json(wf)}\n</workflow_model>\n<placeholders>{', '.join(names)}</placeholders>\n"
+            f"<final_results>{', '.join(sorted(finals))}</final_results>\n<recent_dialogue>\n{_dialogue(s)}\n</recent_dialogue>")
+    out = llm.call(purpose="messages", system=prompts.MESSAGES_SYSTEM, user=user, schema=prompts.MESSAGES_SCHEMA)
+    trace_call(s, llm, "draft messages")
+    for m in out.get("messages", []):
+        if m.get("outcome") in finals:
+            s.message_drafts[m["outcome"]] = {k: m.get(k, "") for k in ("to", "subject", "body", "why")}
+    s.trace("action", "draft messages", [f"{len(s.message_drafts)} draft(s) to review: " + ", ".join(sorted(s.message_drafts))])
+
+
+def save_message(s: Session, outcome_id: str, to: str, subject: str, body: str) -> list[str]:
+    """The expert saves (or, with an empty body, removes) the message for one result. Returns refusals."""
+    from .ir import MessageTemplate
+    from .messages import unknown_placeholders
+    o = next((x for x in s.workflow.outcomes if x.id == outcome_id), None)
+    if o is None:
+        return [f"no result named {outcome_id}"]
+    msg = MessageTemplate(to=to.strip(), subject=subject.strip(), body=body.strip()) if body.strip() else None
+    if msg is not None:
+        bad = unknown_placeholders(s.workflow, msg)
+        if bad:
+            return [f"unknown placeholder(s): {', '.join('{' + b + '}' for b in bad)}"]
+    data = {**o.model_dump(exclude={"id"}), "message": msg.model_dump() if msg else None}
+    change = {"op": "upsert", "kind": "outcome", "id": outcome_id, "data_json": json.dumps(data),
+              "reason": "message saved by the expert" if msg else "message removed by the expert"}
+    _, errors = apply_changes(s, [change], {outcome_id}, by="expert", mode="expert_edit")
+    if not errors:
+        s.message_drafts.pop(outcome_id, None)
+        refresh_analysis(s)
+    return errors
 
 
 def skip_phase(s: Session) -> None:

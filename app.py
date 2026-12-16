@@ -10,7 +10,7 @@ import re
 import pandas as pd
 import streamlit as st
 
-from clarum import art, compiler, engine, export, ontology, storage, testing
+from clarum import art, compiler, engine, export, messages, ontology, storage, testing
 from clarum.config import PRICES, ROOT
 from clarum.ir import CERTAINTY_HELP
 from clarum.llm import BudgetExceeded, LLMError
@@ -417,6 +417,36 @@ with tabs[1]:  # rulebook
         if s.settings.user_mode == "technical":
             with st.expander("formal model"):
                 plain(json.loads(wf.model_dump_json()))
+        finals = wf.final_outcomes()
+        if finals:
+            st.markdown("<p class='cl-section'>messages</p>", unsafe_allow_html=True)
+            st.caption("what to send once a result is decided. the rules decide; the message only follows. "
+                       "use {column} for a value of the case, {reasons} for why it was decided.")
+            if st.button("draft messages with claude", disabled=s.question is not None):
+                act(engine.draft_messages, s, spinner="drafting...")
+            by_id = {o.id: o for o in wf.outcomes}
+            for oid in finals:
+                o = by_id.get(oid)
+                if o is None:
+                    continue
+                draft = s.message_drafts.get(oid)
+                saved = o.message
+                cur = draft or (saved.model_dump() if saved else {"to": "", "subject": "", "body": ""})
+                state = "draft, not saved" if draft else ("saved" if saved else "no message")
+                with st.expander(f"{oid} · {state}", expanded=bool(draft)):
+                    if draft and draft.get("why"):
+                        st.caption(draft["why"])
+                    with st.form(f"msg_{oid}"):
+                        to = st.text_input("to", cur.get("to", ""))
+                        subject = st.text_input("subject", cur.get("subject", ""))
+                        body = st.text_area("body", cur.get("body", ""), height=160)
+                        if st.form_submit_button("save message"):
+                            errs = engine.save_message(s, oid, to, subject, body)
+                            if errs:
+                                st.error("; ".join(errs))
+                            else:
+                                storage.save(s)
+                                st.rerun()
 
 with tabs[2]:  # checklist
     blocking = engine.blocking_issues(s)
@@ -520,10 +550,23 @@ with tabs[5]:  # code
                 data_df["outcome"] = [r["outcome"] if isinstance(r["outcome"], str) else json.dumps(r["outcome"]) for r in results]
                 data_df["status"] = [r["status"] for r in results]
                 data_df["explanation"] = [r["reason"] for r in results]
+                filled = [messages.for_result(wf, r) for r in results]
                 table(data_df)
+                if any(filled):
+                    for part in ("to", "subject", "body"):
+                        data_df[f"message_{part}"] = [m[part] if m else "" for m in filled]
                 buf = io.StringIO()
                 data_df.to_csv(buf, index=False)
                 st.download_button("download results (csv)", buf.getvalue(), "results.csv")
+                if any(filled):
+                    n = sum(1 for m in filled if m)
+                    st.markdown(f"<p class='cl-section'>messages to send &nbsp; {n}</p>", unsafe_allow_html=True)
+                    st.caption("drafts from the templates you saved. review them before sending; the csv above has them too.")
+                    for k, m in enumerate(filled, 1):
+                        if m:
+                            body = html.escape(m["body"]).replace("\n", "<br>")
+                            st.markdown(f"<div class='cl-card'><span class='cl-card-title'>row {k} · to {html.escape(m['to'])}"
+                                        f"</span>{html.escape(m['subject'])}<br><br>{body}</div>", unsafe_allow_html=True)
             with st.expander("generated python code"):
                 st.code(source, language=None)
     else:

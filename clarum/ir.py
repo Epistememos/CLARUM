@@ -95,7 +95,7 @@ class Decision(Element):
     hit_policy: Literal["unique", "first", "collect"] = "unique"
     outputs: list[str]
     rules: list[Rule] = Field(default_factory=list)
-    # hit policy "first": "rule_a>rule_b" means the expert said rule_a wins when both apply
+    # hit policy "first": "rule_a>rule_b" means the expert said rule_a wins when both apply; "rule_a>*" over all
     precedence: list[str] = Field(default_factory=list)
 
 
@@ -112,9 +112,18 @@ class Judgment(Element):
     outputs: list[str]
 
 
+class MessageTemplate(BaseModel):
+    """What to send when this result is reached. {placeholders}: see messages.py."""
+
+    to: str = ""  # who receives it: a role ("the employee") or a placeholder for a column holding an address
+    subject: str = ""
+    body: str = ""
+
+
 class Outcome(Element):
     action: Literal["approve", "reject", "escalate", "flag", "request_info", "other"] = "other"
     meaning: str = ""
+    message: MessageTemplate | None = None
 
 
 class Meta(BaseModel):

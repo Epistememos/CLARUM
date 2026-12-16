@@ -66,6 +66,9 @@ def rulebook_markdown(wf: Workflow, for_tester: bool = False) -> str:
     out += ["## 5. Outcomes", ""]
     for o in wf.outcomes:
         out.append(f"- `{o.id}`{m(o.certainty)} — action: {o.action}. {o.meaning or o.description}")
+        if o.message is not None and not for_tester:
+            out.append(f"  - message to {o.message.to or '?'}: *{o.message.subject}*")
+            out += [f"    > {line}" if line else "    >" for line in o.message.body.splitlines()]
     for k, v in SYSTEM_OUTCOMES.items():
         out.append(f"- `{k}` — {v}")
     out.append("")

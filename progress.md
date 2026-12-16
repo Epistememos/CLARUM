@@ -103,6 +103,18 @@ Not committed yet:
   rules, which makes many competing pairs (up to 10). Next: group the pairs into one question per rule ("does
   lateness win over every documentation problem?") instead of one per pair.
 
+## 2026-12-16
+
+- Which rule wins, one question per rule: the competing pairs are grouped by rule, and "late>*" records that a
+  rule wins over every rule it competes with. Six Haiku-vs-Sonnet runs ($0.30): 7 to 14 answers (median 10.5,
+  against 15 with one question per pair), agreement 100, 100, 100, 100, 96.2, 94.4%. Lateness won in every run;
+  four runs used "rule>*". The misses left: the $75 boundary and the transportation exception.
+- Message templates. Each result can carry a template (to, subject, body) with placeholders filled by code from
+  the case: any input or computed value, `{outcome}`, and `{reasons}` (the explanations of the rules that
+  decided). Claude drafts them in one call ($0.02 with Opus), the expert edits and saves each one in the Rulebook
+  tab, and only saved ones count. Running a file in the Code tab lists every row's message and adds it to the CSV.
+  Checked in the real app (save, run a file, read the messages) and with a real drafting call.
+
 ## Open issues
 
 From the 2026-12-10 review, most serious first.

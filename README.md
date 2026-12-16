@@ -6,7 +6,9 @@ CLARUM turns an expert's knowledge of one workflow into:
 2. a traceability graph and data dictionary (Obsidian vault, colour-coded by certainty),
 3. deterministic Python code, compiled from the rulebook without any LLM,
 4. a regression test suite validated by the expert,
-5. a shared ontology of the business assets each rulebook talks about, so different rulebooks connect through the same asset.
+5. a shared ontology of the business assets each rulebook talks about, so different rulebooks connect through the same asset,
+6. a message template per result (who to tell, and what), so running a spreadsheet gives each row its result and
+   the email that follows it.
 
 ## Why I built this
 
@@ -75,6 +77,7 @@ clarum/
   prompts.py   system prompts (non-technical vs technical expert, domain packs)
   llm.py       Claude client: structured JSON, cost ledger, hard budget stop
   render.py    readable rulebook (Markdown)
+  messages.py  message templates per result, filled by code from each case
   ontology.py  shared ontology of business assets: model-proposed mapping, merged and validated by code
   export.py    PDF, Obsidian vaults (rulebook + shared ontology), code, tests, zip
   guard.py     PII masking, verbatim-quote check
@@ -86,7 +89,13 @@ app.py         Streamlit test UI
 The model has these elements: **inputs** (the input contract), **terms** (glossary), **derived values** (formulas),
 **decisions** (decision tables with `unique` / `first` / `collect` hit policies, so tables can feed other tables),
 **judgments** (non-measurable steps with explicit criteria and a closed list of outputs) and **outcomes** (the action
-that follows each result).
+that follows each result, with an optional message template).
+
+Messages: Claude drafts a template per result (to, subject, body) in the Rulebook tab, and the expert edits and
+saves it; only saved templates are used. Placeholders such as `{amount}` or `{reasons}` (why the rules decided)
+are filled by code, never by a model at run time, and an unknown placeholder is refused. Running a file in the
+Code tab then lists the message for every row and adds it to the downloaded CSV. Nothing is sent yet: a "send"
+step (Gmail or Outlook, through their API or an MCP server, with a person confirming each batch) is next.
 
 Screenshots and a tour of every screen: [docs/screenshots](docs/screenshots/README.md).
 

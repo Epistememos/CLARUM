@@ -128,3 +128,15 @@ def test_competing_rules_block_until_the_expert_says_which_wins():
     fd.precedence.append("flag_entertainment>reject_late")  # the expert said the flag wins, but the order disagrees
     issues = [i for i in analysis.analyze(wf)[0] if i.code == "precedence"]
     assert len(issues) == 1 and "Move flag_entertainment before reject_late" in issues[0].message
+
+
+def test_competing_rules_are_asked_one_question_per_rule():
+    wf = expense_workflow()
+    fd = wf.decisions[1]
+    fd.precedence = []
+    issues = [i for i in analysis.analyze(wf)[0] if i.code == "precedence"]
+    # reject_no_receipt competes with two rules: one question for both
+    grouped = [i for i in issues if i.element_ids[0] == "reject_no_receipt"]
+    assert len(grouped) == 1 and set(grouped[0].element_ids[1:-1]) == {"flag_entertainment", "approve_rest"}
+    fd.precedence = ["reject_no_receipt>*", "reject_late>*", "flag_entertainment>approve_rest"]
+    assert not [i for i in analysis.analyze(wf)[0] if i.code == "precedence"]

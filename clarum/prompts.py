@@ -22,7 +22,8 @@ Element kinds and their extra fields:
 - decision: a decision table. {{question, hit_policy, outputs: [allowed output values], rules: [rule, ...]}}
   hit_policy: "unique" = exactly one rule may match; "first" = rules in priority order, first match wins
   (use it for exceptions/overrides); "collect" = list of the outputs of all matching rules (e.g. findings).
-  precedence (hit policy "first"): ["rule_a>rule_b", ...], the expert's answers to "when both apply, which wins?".
+  precedence (hit policy "first"): ["rule_a>rule_b", "rule_c>*", ...], the expert's answers to "when both apply,
+  which wins?"; "rule_c>*" means rule_c wins over every rule it competes with.
   The checklist blocks while two rules with different outputs both apply to a case and the expert has not said
   which wins. Ask with the example case ("a line that is late AND has no receipt: wages or send back?").
   rule = {{id, when: [expression, ...] (all must be true; [] means always), output, explanation (plain English),
@@ -346,5 +347,45 @@ ONTOLOGY_SCHEMA = {
         },
     },
     "required": ["entities", "links", "relations"],
+    "additionalProperties": False,
+}
+
+
+MESSAGES_SYSTEM = """\
+You draft message templates for a finished rulebook. The rulebook's compiled code decides each case; your
+template only says what message follows each final result (an email to the employee, a note to payroll...).
+The expert reviews and edits every template before it is used.
+
+For each final result that should reach someone, write one template:
+- to: who receives it. A role in plain words ("the employee who submitted the line"), or a placeholder if the
+  data has a column with the address.
+- subject and body: short, plain and polite, in the language the expert writes in. Say what was decided and,
+  when something is asked of the reader, exactly what. Never promise or threaten anything the rulebook does not say.
+- Placeholders in {braces} are filled by code from the case. Use ONLY these: the names listed in
+  <placeholders>, {outcome} (the result) and {reasons} (the explanations of the rules that decided, which say
+  what is missing or wrong). Use {reasons} whenever the reader has to act.
+- Skip a result that needs no message. why: one line on who needs this message and why.
+"""
+
+MESSAGES_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "messages": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "outcome": {"type": "string"},
+                    "to": {"type": "string"},
+                    "subject": {"type": "string"},
+                    "body": {"type": "string"},
+                    "why": {"type": "string"},
+                },
+                "required": ["outcome", "to", "subject", "body", "why"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["messages"],
     "additionalProperties": False,
 }
