@@ -115,6 +115,15 @@ Not committed yet:
   tab, and only saved ones count. Running a file in the Code tab lists every row's message and adds it to the CSV.
   Checked in the real app (save, run a file, read the messages) and with a real drafting call.
 
+## 2026-12-17
+
+- New look, modelled on poetic.com: paper-white page, near-black ink, one ultramarine accent, Inter Tight (an open
+  font close to Suisse Intl). Big tight headings at weight 500, small upper-case labels after a dot, black pill
+  buttons, thin rules instead of boxes, black cards with a blue corner square, and a numbered step trail ("/1
+  describe"). The poem line is typed in blue; the ivy sits beside the title and in the sidebar, the lily on the
+  empty chat. Everything is denser: smaller gaps, shorter table rows, compact expanders. The chat no longer
+  forces weight 300.
+
 ## Open issues
 
 From the 2026-12-10 review, most serious first.
@@ -129,7 +138,7 @@ From the 2026-12-10 review, most serious first.
    API and budget errors are not saved (`app.act`).
 6. The budget is checked before each call only, so one call can go past it.
 
-Minor: the chat CSS forces font weight 300; the chat jumps to the bottom on every rerun; a fallback model missing
+Minor: the chat jumps to the bottom on every rerun; a fallback model missing
 from `PRICES` is costed at the requested model's price.
 
 ## Next

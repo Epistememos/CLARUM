@@ -14,9 +14,9 @@ from __future__ import annotations
 import random
 import re
 
-BG = "#0F0700"  # app background: petals are filled with it so lines behind them stay hidden
-INK = "#EFE8DC"  # warm off-white, never pure white
-ROSE = "#E8A1AC"  # light rose accent
+BG = "#FDFDFC"  # app background (paper white): petals are filled with it so lines behind them stay hidden
+INK = "#21201C"  # warm near-black ink
+ACCENT = "#221FC3"  # ultramarine, the one accent colour
 
 _NUM = re.compile(r"-?\d+(?:\.\d+)?")
 _NS = 'vector-effect="non-scaling-stroke"'

@@ -17,32 +17,34 @@ from . import art
 
 INK = art.INK
 BG = art.BG
-ACCENT = art.ROSE
-PANEL = "#1F160D"
+ACCENT = art.ACCENT
+PANEL = "#EDEDE9"
+SANS = '"Inter Tight", "Inter", "Segoe UI", sans-serif'
 
 # ---- session list ---------------------------------------------------------------------------
 
 _LIST_CSS = f"""
-.cl-sessions {{ position: relative; font-family: "Anthropic Sans", "Inter", "Segoe UI", sans-serif; color: {INK};
+.cl-sessions {{ position: relative; font-family: {SANS}; color: {INK}; letter-spacing: -.005em;
   text-transform: lowercase; user-select: none; }}
-.cl-new {{ width: 100%; display: flex; align-items: center; gap: 10px; text-align: left; background: transparent; color: {INK};
-  border: none; border-radius: 8px; padding: 7px 8px; font: inherit; font-size: 14px; cursor: pointer; margin-bottom: 10px; }}
+.cl-new {{ width: 100%; display: flex; align-items: center; gap: 8px; text-align: left; background: transparent; color: {INK};
+  border: none; border-radius: 3px; padding: 5px 6px; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; margin-bottom: 4px; }}
 .cl-new:hover {{ background: {PANEL}; }}
-.cl-new .ic {{ width: 22px; height: 22px; border-radius: 50%; background: {ACCENT}; color: {BG}; display: inline-flex;
-  align-items: center; justify-content: center; font-size: 16px; line-height: 1; }}
-.cl-group {{ font-size: 12px; opacity: .6; margin: 12px 0 4px 10px; letter-spacing: .04em; }}
-.cl-item {{ padding: 7px 10px; border-radius: 8px; cursor: pointer; white-space: nowrap; overflow: hidden;
-  text-overflow: ellipsis; font-size: 14px; }}
+.cl-new .ic {{ width: 18px; height: 18px; border-radius: 50%; background: #000; color: #fff; display: inline-flex;
+  align-items: center; justify-content: center; font-size: 13px; line-height: 1; }}
+.cl-new:hover .ic {{ background: {ACCENT}; }}
+.cl-group {{ font-size: 10.5px; font-weight: 500; color: #8A8984; margin: 9px 0 2px 6px; text-transform: uppercase; letter-spacing: .01em; }}
+.cl-item {{ padding: 4px 6px; border-radius: 3px; cursor: pointer; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; font-size: 13px; line-height: 1.35; }}
 .cl-item:hover {{ background: {PANEL}; }}
-.cl-item.sel {{ background: #2A1F14; }}
-.cl-item .ph {{ font-size: 11px; opacity: .55; margin-left: 6px; }}
-.cl-menu {{ position: absolute; z-index: 10; min-width: 150px; background: #2A1F14; border: none;
-  border-radius: 8px; padding: 4px; box-shadow: 0 6px 24px rgba(15,7,0,.6); }}
-.cl-menu div {{ padding: 7px 12px; border-radius: 6px; cursor: pointer; font-size: 13px; }}
-.cl-menu div:hover {{ background: rgba(232,161,172,.18); }}
+.cl-item.sel {{ background: #fff; box-shadow: inset 2px 0 0 {ACCENT}; }}
+.cl-item .ph {{ font-size: 10.5px; color: #8A8984; margin-left: 6px; }}
+.cl-menu {{ position: absolute; z-index: 10; min-width: 150px; background: #0B0B0A; color: #F7F7F7; border: none;
+  border-radius: 3px; padding: 3px; box-shadow: 0 6px 20px rgba(0,0,0,.18); }}
+.cl-menu div {{ padding: 5px 10px; border-radius: 2px; cursor: pointer; font-size: 12.5px; }}
+.cl-menu div:hover {{ background: {ACCENT}; }}
 .cl-menu div.off {{ opacity: .35; cursor: default; }}
 .cl-menu div.off:hover {{ background: transparent; }}
-.cl-empty {{ font-size: 13px; opacity: .5; margin: 6px 10px; font-style: italic; }}
+.cl-empty {{ font-size: 12.5px; color: #8A8984; margin: 4px 6px; }}
 """
 
 _LIST_JS = """
@@ -110,7 +112,7 @@ def session_list(groups: list[dict], current: str | None, key: str = "sessions")
 # ---- force graph ----------------------------------------------------------------------------
 
 _GRAPH_CSS = f"""
-.cl-graph {{ width: 100%; border-radius: 10px; overflow: hidden; background: {BG}; }}
+.cl-graph {{ width: 100%; border: 1px solid #E4E3DE; overflow: hidden; background: {BG}; }}
 .cl-graph canvas {{ display: block; cursor: grab; }}
 """
 
@@ -245,7 +247,7 @@ export default function(component) {
       ctx.beginPath(); ctx.arc(n.sx, n.sy, r, 0, 6.283);
       if (n.kind === 'category') {  // a general category: the hub its kinds hang from, a rose disc in a soft glow
         const g = ctx.createRadialGradient(n.sx, n.sy, r * 0.6, n.sx, n.sy, r * 2.8);
-        g.addColorStop(0, C.glow); g.addColorStop(1, 'rgba(232,161,172,0)');
+        g.addColorStop(0, C.glow); g.addColorStop(1, C.glow0);
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(n.sx, n.sy, r * 2.8, 0, 6.283); ctx.fill();
         ctx.beginPath(); ctx.arc(n.sx, n.sy, r, 0, 6.283); ctx.fillStyle = C.accent; ctx.fill();
       } else if (n.kind === 'entity') {
@@ -258,7 +260,7 @@ export default function(component) {
       if (big(n) || nodes.length <= 60 || zoom * n.sf > 1.4 || (fi >= 0 && on)) {  // small graphs: every label
         ctx.globalAlpha = n.fade * (on ? (big(n) ? 1 : 0.85) : 0.1);
         ctx.fillStyle = big(n) ? C.ink : C.dim;
-        ctx.font = `${n.kind === 'category' ? '500 13' : big(n) ? '12' : '10.5'}px Inter, "Segoe UI", sans-serif`;
+        ctx.font = `${n.kind === 'category' ? '500 13' : big(n) ? '12' : '10.5'}px "Inter Tight", Inter, "Segoe UI", sans-serif`;
         ctx.fillText(n.label.toLowerCase(), n.sx + r + 4, n.sy + 4);
       }
     }
@@ -329,7 +331,7 @@ _force_graph = st.components.v2.component("clarum_force_graph", css=_GRAPH_CSS, 
 
 
 def force_graph(graph: dict, height: int = 560, key: str = "graph"):
-    colors = {"bg": BG, "ink": INK, "accent": ACCENT, "dim": "#BDB4A6", "glow": "rgba(232,161,172,.38)"}
+    colors = {"bg": BG, "ink": INK, "accent": ACCENT, "dim": "#6F6E69", "glow": "rgba(34,31,195,.28)", "glow0": "rgba(34,31,195,0)"}
     return _force_graph(data={**graph, "colors": colors, "height": height}, key=key, on_select_change=lambda: None)
 
 
@@ -360,12 +362,11 @@ def autoscroll(container_key: str, length: int) -> None:
 # ---- rotating poem lines: erase, then type the next one, every 10 seconds -----------------------
 
 _QUOTE_CSS = f"""
-.cl-q {{ font-family: "Anthropic Serif", "Source Serif 4", Georgia, serif; text-transform: lowercase; color: {INK};
-  min-height: 1.7em; margin: .1rem 0 0 0; font-size: 1.05rem; line-height: 1.6; }}
-.cl-q .t {{ font-style: italic; }}
-.cl-q .a {{ font-style: normal; font-size: .8rem; letter-spacing: .04em; margin-left: .6rem; color: {ACCENT};
-  transition: opacity .4s; }}
-.cl-q .c {{ display: inline-block; width: 1px; height: 1.05em; margin-left: 2px; vertical-align: -.15em; background: {INK};
+.cl-q {{ font-family: {SANS}; text-transform: lowercase; color: {ACCENT}; font-weight: 500; letter-spacing: -.025em;
+  min-height: 1.45em; margin: .35rem 0 0 0; font-size: 1.12rem; line-height: 1.3; }}
+.cl-q .a {{ font-weight: 400; font-size: .7rem; letter-spacing: .01em; text-transform: uppercase; margin-left: .6rem; color: #8A8984;
+  transition: opacity .4s; white-space: nowrap; }}
+.cl-q .c {{ display: inline-block; width: 1px; height: 1em; margin-left: 2px; vertical-align: -.12em; background: #A3A1E8;
   animation: clblink 1s steps(1) infinite; }}
 @keyframes clblink {{ 50% {{ opacity: 0; }} }}
 """

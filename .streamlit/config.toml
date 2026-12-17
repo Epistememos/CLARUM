@@ -7,51 +7,51 @@ gatherUsageStats = false
 [client]
 toolbarMode = "minimal"
 
-# Palette: deep brown-black background, warm dark panels, warm off-white text (no pure white,
-# no pure black) and one light rose accent.
-# Fonts: Anthropic Sans / Anthropic Serif when installed locally (proprietary, not bundled),
-# otherwise the closest open fonts (Inter, Source Serif 4) loaded from Google Fonts.
+# Palette: paper-white background, warm near-black ink, one ultramarine accent, thin rules.
+# Fonts: Inter Tight (an open grotesk close to Suisse Intl) from Google Fonts; a system mono for code.
 [theme]
-base = "dark"
-backgroundColor = "#0F0700"
-secondaryBackgroundColor = "#1F160D"
-textColor = "#EFE8DC"
-primaryColor = "#E8A1AC"
-linkColor = "#E8A1AC"
-borderColor = "#2E241A"
-showWidgetBorder = false
-showSidebarBorder = false
-codeTextColor = "#EFE8DC"
-codeBackgroundColor = "#1F160D"
-dataframeBorderColor = "#2E241A"
-dataframeHeaderBackgroundColor = "#1F160D"
-dataframeHeaderTextColor = "#EFE8DC"
-font = "Anthropic Sans, Inter:https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&display=swap, sans-serif"
-headingFont = "Anthropic Serif, Source Serif 4:https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,wght@0,400;1,400&display=swap, serif"
-codeFont = "Anthropic Mono, monospace"
-redColor = "#E8A1AC"
-orangeColor = "#EFE8DC"
-yellowColor = "#EFE8DC"
-blueColor = "#EFE8DC"
-greenColor = "#EFE8DC"
-violetColor = "#EFE8DC"
-grayColor = "#EFE8DC"
-redBackgroundColor = "#1F160D"
-orangeBackgroundColor = "#1F160D"
-yellowBackgroundColor = "#1F160D"
-blueBackgroundColor = "#1F160D"
-greenBackgroundColor = "#1F160D"
-violetBackgroundColor = "#1F160D"
-grayBackgroundColor = "#1F160D"
-redTextColor = "#E8A1AC"
-orangeTextColor = "#EFE8DC"
-yellowTextColor = "#EFE8DC"
-blueTextColor = "#EFE8DC"
-greenTextColor = "#EFE8DC"
-violetTextColor = "#EFE8DC"
-grayTextColor = "#EFE8DC"
-chartCategoricalColors = ["#E8A1AC", "#EFE8DC"]
+base = "light"
+backgroundColor = "#FDFDFC"
+secondaryBackgroundColor = "#F3F3F0"
+textColor = "#21201C"
+primaryColor = "#221FC3"
+linkColor = "#221FC3"
+borderColor = "#E4E3DE"
+showWidgetBorder = true
+showSidebarBorder = true
+baseRadius = "small"
+baseFontSize = 14
+codeTextColor = "#21201C"
+codeBackgroundColor = "#F3F3F0"
+dataframeBorderColor = "#E4E3DE"
+dataframeHeaderBackgroundColor = "#F3F3F0"
+dataframeHeaderTextColor = "#21201C"
+font = "Inter Tight:https://fonts.googleapis.com/css2?family=Inter+Tight:ital,wght@0,400;0,500;1,400&display=swap, sans-serif"
+headingFont = "Inter Tight:https://fonts.googleapis.com/css2?family=Inter+Tight:ital,wght@0,400;0,500;1,400&display=swap, sans-serif"
+codeFont = "Cascadia Mono, Consolas, monospace"
+redColor = "#C0392B"
+orangeColor = "#21201C"
+yellowColor = "#21201C"
+blueColor = "#221FC3"
+greenColor = "#221FC3"
+violetColor = "#221FC3"
+grayColor = "#6F6E69"
+redBackgroundColor = "#F8EAE8"
+orangeBackgroundColor = "#F3F3F0"
+yellowBackgroundColor = "#F3F3F0"
+blueBackgroundColor = "#ECECFA"
+greenBackgroundColor = "#ECECFA"
+violetBackgroundColor = "#ECECFA"
+grayBackgroundColor = "#F3F3F0"
+redTextColor = "#C0392B"
+orangeTextColor = "#21201C"
+yellowTextColor = "#21201C"
+blueTextColor = "#221FC3"
+greenTextColor = "#221FC3"
+violetTextColor = "#221FC3"
+grayTextColor = "#6F6E69"
+chartCategoricalColors = ["#221FC3", "#21201C", "#A3A1E8"]
 
 [theme.sidebar]
-backgroundColor = "#170E05"
-secondaryBackgroundColor = "#1F160D"
+backgroundColor = "#F7F7F4"
+secondaryBackgroundColor = "#EDEDE9"

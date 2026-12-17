@@ -20,12 +20,11 @@ from clarum.ui_components import autoscroll, force_graph, rotating_quote, sessio
 
 st.set_page_config(page_title="clarum", layout="wide", initial_sidebar_state="expanded")
 
-INK, BG, ROSE = art.INK, art.BG, art.ROSE  # off-white, brown-black, light rose: no pure white or black
-PANEL, DIM = "#1F160D", "#BDB4A6"
-SANS = '"Anthropic Sans", "Inter", "Segoe UI", sans-serif'
-SERIF = '"Anthropic Serif", "Source Serif 4", Georgia, serif'
-MONO = '"Anthropic Mono", "Cascadia Mono", "Cascadia Code", Consolas, "JetBrains Mono", monospace'
-GREEN, GREY = "#7FB77E", "#8C8275"  # trace dots: green = done, grey = thought / note'
+INK, BG, ACCENT = art.INK, art.BG, art.ACCENT  # paper white, near-black ink, one ultramarine accent
+CARD, PANEL, LINE = "#0B0B0A", "#F3F3F0", "#E4E3DE"  # black cards, light panels, hairline rules
+DIM, GREY, SOFT, RED = "#6F6E69", "#8A8984", "#A3A1E8", "#C0392B"
+SANS = '"Inter Tight", "Inter", "Segoe UI", sans-serif'
+MONO = '"Cascadia Mono", "Cascadia Code", Consolas, "JetBrains Mono", monospace'
 TABS = ["chat", "rulebook", "checklist", "tests", "graph", "code", "log"]
 PHASES = ["intake", "clarify", "best_practices", "testing", "complete"]
 PHASE_LABEL = {"intake": "describe", "clarify": "clarify", "best_practices": "best practices",
@@ -33,77 +32,161 @@ PHASE_LABEL = {"intake": "describe", "clarify": "clarify", "best_practices": "be
 
 st.markdown(f"""
 <style>
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=Source+Serif+4:ital,wght@0,400;1,400&display=swap");
-html, body, .stApp, p, li, label, input, textarea, button, table, td, th,
+@import url("https://fonts.googleapis.com/css2?family=Inter+Tight:ital,wght@0,400;0,500;1,400&display=swap");
+html, body, .stApp, p, li, label, input, textarea, button, table, td, th, h1, h2, h3, h4, h5, h6,
 [data-testid="stMarkdownContainer"], [data-testid="stCaptionContainer"] {{ font-family: {SANS} !important; }}
-h1, h2, h3, h4, h5, h6, .cl-serif {{ font-family: {SERIF} !important; font-weight: 400 !important; letter-spacing: .01em; }}
-/* type scale: 400 regular everywhere, 500 medium for the rare emphasis, no heavy bold */
-b, strong, th, [data-testid="stMarkdownContainer"] th {{ font-weight: 500 !important; }}
-.cl-section {{ font-size: .78rem; letter-spacing: .1em; color: {DIM}; margin: 1.1rem 0 .35rem 0; }}
-.cl-card-title {{ font-family: {SERIF}; font-size: 1.15rem; display: block; margin-bottom: .2rem; }}
-.cl-card-title code {{ font-size: .8rem; color: {DIM}; }}
-/* lowercase everywhere (display only: copied text and data keep their case) */
+.stApp {{ font-size: 14px; letter-spacing: -.005em; }}
+/* type scale: 400 regular, 500 medium for headings and rare emphasis; headings big, tight and close-set */
+h1, h2, h3, h4, h5, h6 {{ font-weight: 500 !important; color: #000 !important; letter-spacing: -.035em !important; line-height: 1.05 !important; }}
+b, strong, th {{ font-weight: 500 !important; }}
+/* lowercase everywhere (display only: copied text and data keep their case); small labels are upper case */
 body *, body *::placeholder {{ text-transform: lowercase !important; }}
-[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] * {{ color: {DIM} !important; font-style: italic; }}
-header[data-testid="stHeader"] {{ background: transparent; }}
-[data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primary"] * {{ color: {BG} !important; }}
-[data-testid="stSidebarHeader"] {{ height: 1rem; padding: 0; }}
-.block-container {{ padding-top: 2.2rem; }}
-/* chat as a terminal transcript (claude code style): > prompt, dots for replies, thoughts and actions, ⎿ results */
-.cc-log, .cc-log * {{ font-family: {MONO} !important; }}
-.cc-log, .cc-log *, .cc-why, .st-key-cc_opts p, [data-testid="stChatInput"] textarea {{ font-weight: 300 !important;
-  -webkit-font-smoothing: antialiased; font-variation-settings: "wght" 300; }}
-.cc-row {{ display: flex; gap: .75rem; margin: 0 0 .9rem 0; font-size: .84rem; line-height: 1.65; color: {INK}; }}
-.cc-dot {{ flex: 0 0 .8rem; font-size: .8rem; }}
+.cl-section, .cl-steps, .cl-steps *, .cl-brand, .cl-issue b, .cl-card-title code, [data-testid="stMarkdownContainer"] th,
+[data-testid="stTab"] p {{ text-transform: uppercase !important; }}
+
+/* density: small gaps and paddings everywhere */
+.block-container {{ padding: 1rem 2rem 1.5rem 2rem !important; max-width: 1280px; }}
+[data-testid="stVerticalBlock"] {{ gap: .5rem; }}
+[data-testid="stHorizontalBlock"] {{ gap: .75rem; }}
+[data-testid="stMarkdownContainer"], [data-testid="stCaptionContainer"] {{ margin-bottom: 0 !important; }}
+[data-testid="stMarkdownContainer"] p {{ margin-bottom: .3rem; line-height: 1.45; }}
+[data-testid="stMarkdownContainer"] p:last-child, [data-testid="stCaptionContainer"] p:last-child {{ margin-bottom: 0; }}
+[data-testid="stMarkdownContainer"] ul, [data-testid="stMarkdownContainer"] ol {{ margin: 0 0 .4rem 0; padding-left: 1.2rem; }}
+[data-testid="stMarkdownContainer"] li {{ margin: 0 0 .1rem 0; line-height: 1.45; }}
+[data-testid="stSidebarUserContent"] {{ padding: .9rem 1rem 1rem 1rem !important; }}
+[data-testid="stSidebarHeader"] {{ height: .6rem; padding: 0; }}
+header[data-testid="stHeader"] {{ background: transparent; height: 2rem; }}
+
+/* the header: eyebrow trail, big tight title, the poem in blue, then a hairline rule */
+.cl-steps {{ font-size: .7rem; letter-spacing: .01em; color: {GREY}; margin: 0 0 .45rem 0; font-weight: 500; }}
+.cl-steps span {{ margin-right: .9rem; white-space: nowrap; }}
+.cl-steps i {{ font-style: normal; margin-right: .2rem; }}
+.cl-steps .now {{ color: {INK}; }}
+.cl-steps .now::before {{ content: ""; display: inline-block; width: .5rem; height: .5rem; border-radius: 50%;
+  background: {ACCENT}; margin-right: .35rem; vertical-align: .02rem; }}
+.cl-title {{ font-size: 2.3rem !important; margin: 0 !important; padding: 0 !important; }}
+.st-key-cl_head {{ border-bottom: 1px solid {INK}; padding-bottom: .55rem; }}
+.cl-art {{ text-align: center; line-height: 0; }}
+.cl-art.right {{ text-align: right; }}
+
+/* eyebrow section labels: a dot, then small upper-case words */
+p.cl-section {{ font-size: .72rem !important; font-weight: 500; letter-spacing: .01em; color: {INK}; margin: .7rem 0 .1rem 0 !important; line-height: 1.3; }}
+.cl-section::before {{ content: ""; display: inline-block; width: .45rem; height: .45rem; border-radius: 50%;
+  background: {INK}; margin-right: .4rem; vertical-align: .05rem; }}
+.cl-section.accent::before {{ background: {ACCENT}; }}
+[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] * {{ color: {DIM} !important; font-size: .78rem !important; }}
+[data-testid="stCaptionContainer"] p {{ margin-bottom: .1rem; line-height: 1.4; }}
+
+/* tabs: small upper-case words, a black underline under the open one */
+[data-testid="stTabs"] [role="tablist"] {{ gap: 1.3rem; border-bottom: 1px solid {LINE}; }}
+[data-testid="stTabs"] [role="tablist"]::after {{ display: none; }}
+[data-testid="stTab"] {{ height: 2rem !important; }}
+[data-testid="stTab"] p {{ font-size: .72rem !important; font-weight: 500 !important; letter-spacing: .01em; color: {GREY}; }}
+[data-testid="stTab"][aria-selected="true"] p, [data-testid="stTab"]:hover p {{ color: #000 !important; }}
+[data-testid="stTab"] .react-aria-SelectionIndicator {{ background: #000 !important; height: 2px !important; }}
+[data-testid="stTabs"] [role="tabpanel"] {{ padding-top: .55rem; }}
+
+/* buttons: pills. primary black, secondary light grey; the accent on hover */
+[data-testid^="stBaseButton"] {{ border-radius: 999px !important; min-height: 2rem !important; padding: .2rem .95rem !important;
+  border: none !important; box-shadow: none !important; }}
+[data-testid^="stBaseButton"] p {{ font-size: .82rem !important; font-weight: 500 !important; letter-spacing: -.01em; }}
+[data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primaryFormSubmit"] {{ background: #000 !important; }}
+[data-testid="stBaseButton-primary"] *, [data-testid="stBaseButton-primaryFormSubmit"] * {{ color: #fff !important; }}
+[data-testid="stBaseButton-primary"]:hover, [data-testid="stBaseButton-primaryFormSubmit"]:hover {{ background: {ACCENT} !important; }}
+[data-testid="stBaseButton-secondary"], [data-testid="stBaseButton-secondaryFormSubmit"] {{ background: #DEDDD8 !important; color: #000 !important; }}
+[data-testid="stBaseButton-secondary"]:hover, [data-testid="stBaseButton-secondaryFormSubmit"]:hover {{ background: #000 !important; }}
+[data-testid="stBaseButton-secondary"]:hover *, [data-testid="stBaseButton-secondaryFormSubmit"]:hover * {{ color: #fff !important; }}
+[data-testid="stBaseButton-secondary"]:disabled {{ background: {PANEL} !important; }}
+
+/* inputs: white fields, hairline border, square corners */
+[data-baseweb="input"], [data-baseweb="textarea"], [data-baseweb="select"] > div {{ background: #fff !important; border-radius: 3px !important; }}
+[data-testid="stWidgetLabel"] p {{ font-size: .76rem !important; color: {DIM}; }}
+[data-baseweb="select"] > div, [data-baseweb="input"], [data-testid="stNumberInputContainer"] {{ min-height: 2rem !important; }}
+[data-baseweb="select"] > div > div {{ padding-top: .1rem !important; padding-bottom: .1rem !important; font-size: .85rem; }}
+[data-baseweb="input"] input {{ padding-top: .3rem !important; padding-bottom: .3rem !important; font-size: .85rem; }}
+[data-testid="stSidebar"] [data-testid="stVerticalBlock"] {{ gap: .4rem; }}
+[data-testid="stFileUploaderDropzone"] {{ background: #fff; border: 1px dashed #CFCEC8; border-radius: 3px; padding: .6rem .8rem; }}
+
+/* expanders: a hairline above, no box */
+[data-testid="stExpander"] details {{ border: none !important; border-top: 1px solid {LINE} !important; border-radius: 0 !important; background: transparent !important; }}
+[data-testid="stExpander"] summary {{ padding: .3rem 0 !important; min-height: 0 !important; }}
+[data-testid="stExpander"] {{ margin: 0 !important; }}
+[data-testid="stExpander"] summary p {{ font-size: .85rem; }}
+[data-testid="stExpander"] summary:hover p, [data-testid="stExpander"] summary:hover svg {{ color: {ACCENT} !important; fill: {ACCENT}; }}
+[data-testid="stExpanderDetails"] {{ padding: 0 0 .6rem 0 !important; }}
+
+/* markdown (the rulebook): a rule above each section, compact tables with horizontal hairlines only */
+[data-testid="stMarkdownContainer"] h1 {{ font-size: 1.75rem !important; margin: .2rem 0 .35rem 0 !important; padding: 0 !important; }}
+[data-testid="stMarkdownContainer"] h2 {{ font-size: 1.2rem !important; margin: 1rem 0 .35rem 0 !important; padding: .45rem 0 0 0 !important;
+  border-top: 1px solid {INK}; }}
+[data-testid="stMarkdownContainer"] h3 {{ font-size: 1rem !important; margin: .7rem 0 .25rem 0 !important; padding: 0 !important; }}
+[data-testid="stMarkdownContainer"] h4 {{ font-size: .9rem !important; margin: .5rem 0 .2rem 0 !important; padding: 0 !important; }}
+[data-testid="stMarkdownContainer"] table {{ border-collapse: collapse; width: 100%; margin: .2rem 0 .6rem 0; font-size: .82rem; }}
+[data-testid="stMarkdownContainer"] th, [data-testid="stMarkdownContainer"] td {{ border: none !important;
+  border-bottom: 1px solid {LINE} !important; padding: .3rem .6rem .3rem 0 !important; line-height: 1.35; vertical-align: top; text-align: left; }}
+[data-testid="stMarkdownContainer"] th {{ font-size: .68rem; color: {DIM}; border-bottom: 1px solid {INK} !important; }}
+[data-testid="stMarkdownContainer"] code {{ font-family: {MONO} !important; font-size: .8em; background: {PANEL}; color: {INK};
+  padding: .05em .3em; border-radius: 2px; }}
+[data-testid="stMarkdownContainer"] blockquote {{ border-left: 2px solid {ACCENT}; margin: .3rem 0; padding: .1rem 0 .1rem .7rem; color: {DIM}; }}
+[data-testid="stCode"] pre, [data-testid="stCode"] code {{ font-family: {MONO} !important; font-size: .78rem !important; }}
+
+/* chat as a terminal transcript: > prompt, dots for replies, thoughts and actions, ⎿ results in mono */
+.cc-log {{ font-size: .88rem; }}
+.cc-row {{ display: flex; gap: .6rem; margin: 0 0 .55rem 0; line-height: 1.5; color: {INK}; }}
+.cc-dot {{ flex: 0 0 .7rem; font-size: .62rem; padding-top: .2rem; }}
 .cc-dot.say {{ color: {INK}; }} .cc-dot.thought, .cc-dot.note {{ color: {GREY}; }}
-.cc-dot.action, .cc-dot.check {{ color: {GREEN}; }} .cc-dot.error {{ color: {ROSE}; }}
+.cc-dot.action, .cc-dot.check {{ color: {ACCENT}; }} .cc-dot.error {{ color: {RED}; }}
 .cc-body {{ flex: 1; min-width: 0; overflow-wrap: anywhere; }}
-.cc-user {{ background: {PANEL}; border-radius: 6px; padding: .45rem .75rem; color: {DIM}; }}
-.cc-user .cc-gt {{ flex: 0 0 .8rem; color: {GREY}; }}
-.cc-title.thought {{ color: {GREY}; font-style: italic; }}
-.cc-out {{ color: {GREY}; white-space: pre-wrap; }}
+.cc-user {{ background: {PANEL}; border-left: 2px solid #000; padding: .4rem .7rem; color: {INK}; }}
+.cc-user .cc-gt {{ flex: 0 0 .7rem; color: {GREY}; font-family: {MONO}; }}
+.cc-title {{ font-weight: 500; }}
+.cc-title.thought {{ color: {GREY}; font-style: italic; font-weight: 400; }}
+.cc-out {{ color: {DIM}; white-space: pre-wrap; font-family: {MONO}; font-size: .74rem; line-height: 1.5; }}
 .cc-out.thought {{ font-style: italic; }}
-.cc-note {{ color: {GREY}; }}
-.cc-log code {{ background: transparent !important; color: {ROSE} !important; padding: 0 !important; font-size: .84rem !important; }}
-.cc-why {{ font-family: {MONO} !important; font-size: .82rem; color: {GREY}; margin: 0 0 .3rem 1.55rem; }}
-.st-key-cc_opts {{ gap: 0 !important; margin-left: 1.2rem; }}
+.cc-note {{ color: {DIM}; }}
+.cc-log code {{ font-family: {MONO} !important; background: transparent !important; color: {ACCENT} !important; padding: 0 !important; font-size: .8rem !important; }}
+.cc-empty {{ text-align: center; color: {DIM}; font-size: .88rem; line-height: 1.5; max-width: 34rem; margin: 0 auto; }}
+.cc-why {{ font-size: .78rem; color: {DIM}; margin: 0 0 .2rem 1.3rem; }}
+.cc-why span {{ font-family: {MONO}; margin-right: .4rem; }}
+/* answer options: a numbered list with hairlines, black on hover */
+.st-key-cc_opts {{ gap: 0 !important; margin-left: 1.3rem; border-top: 1px solid {LINE}; }}
 .st-key-cc_opts button {{ justify-content: flex-start !important; background: transparent !important; border: none !important;
-  padding: .1rem .55rem !important; min-height: 0 !important; }}
+  border-bottom: 1px solid {LINE} !important; border-radius: 0 !important; padding: .3rem .1rem !important; min-height: 0 !important; }}
 .st-key-cc_opts button > div, .st-key-cc_opts button [data-testid="stMarkdownContainer"] {{ justify-content: flex-start !important;
   width: 100%; text-align: left !important; }}
-.st-key-cc_opts button p {{ font-family: {MONO} !important; font-size: .84rem !important; color: {INK}; }}
-.st-key-cc_opts button:hover {{ background: {PANEL} !important; }}
-.st-key-cc_opts button:hover p {{ color: {GREEN} !important; }}
-[data-testid="stChatInput"] textarea {{ font-family: {MONO} !important; font-size: .86rem !important; }}
-.cl-label {{ letter-spacing: .08em; font-size: .85rem; display: block; margin-bottom: .15rem; }}
-.cl-label.clarum {{ color: {ROSE}; }}
-.cl-phase {{ letter-spacing: .04em; font-size: .92rem; color: {DIM}; margin-top: .35rem; }}
-.cl-phase .now {{ color: {ROSE}; }}
-.cl-issue {{ border-left: 2px solid #3A2E22; padding: .1rem 0 .1rem .7rem; margin: .4rem 0; }}
-.cl-issue.blocking {{ border-left-color: {ROSE}; }}
-.cl-issue b {{ letter-spacing: .05em; font-weight: 500; }}
-.cl-issue.blocking b {{ color: {ROSE}; }}
-.cl-quote {{ font-family: {SERIF} !important; font-style: italic; font-size: 1.05rem; margin: .1rem 0 0 0; }}
-.cl-quote span {{ font-style: normal; font-size: .8rem; letter-spacing: .04em; margin-left: .6rem; color: {ROSE}; }}
-.cl-art {{ text-align: center; }}
-.cl-brand {{ font-family: {SERIF} !important; font-size: 1.8rem !important; margin: 0; }}
-.cl-swatch {{ display: inline-block; width: .8em; height: .8em; border-radius: 50%; margin: 0 .3em 0 .9em; vertical-align: -.05em; }}
-.cl-card {{ background: {PANEL}; border-radius: 10px; padding: .8rem 1rem; margin-top: .6rem; }}
-/* flat controls, no outlines (claude-like) */
-[data-testid="stBaseButton-secondary"] {{ border: none !important; background: {PANEL} !important; }}
-[data-testid="stBaseButton-secondary"]:hover {{ background: #2A1F14 !important; color: {INK} !important; }}
-[data-testid="stBaseButton-primary"] {{ border: none !important; }}
-[data-testid="stExpander"] details {{ border: none !important; background: transparent !important; }}
-[data-testid="stExpander"] summary {{ border-radius: 8px; padding-left: .5rem; }}
-[data-testid="stExpander"] summary:hover {{ background: {PANEL}; }}
-[data-testid="stChatInput"], [data-testid="stChatInput"] > div {{ border-color: transparent !important; }}
-[data-testid="stChatInput"] {{ background: {PANEL} !important; border-radius: 14px !important; }}
-[data-testid="stButtonGroup"] button {{ border: none !important; background: transparent !important; }}
-[data-testid="stButtonGroup"] button[kind*="Active"], [data-testid="stButtonGroup"] button[aria-checked="true"] {{ background: {PANEL} !important; }}
-[data-testid="stMarkdownContainer"] table, [data-testid="stMarkdownContainer"] th, [data-testid="stMarkdownContainer"] td {{ border-color: #2E241A !important; }}
-.st-key-exports {{ background: {PANEL}; border-radius: 12px; padding: .6rem .9rem; }}
-.st-key-exports [data-testid="stBaseButton-secondary"] {{ background: #2A1F14 !important; }}
-.st-key-exports [data-testid="stBaseButton-secondary"]:hover {{ background: #35281B !important; }}
+.st-key-cc_opts button p {{ font-size: .88rem !important; font-weight: 400 !important; color: {INK} !important; }}
+.st-key-cc_opts button:hover {{ background: transparent !important; }}
+.st-key-cc_opts button:hover p {{ color: {ACCENT} !important; }}
+[data-testid="stChatInput"] {{ background: #fff !important; border: 1px solid {INK} !important; border-radius: 3px !important; }}
+[data-testid="stChatInput"] > div {{ border: none !important; background: transparent !important; }}
+[data-testid="stChatInput"] textarea {{ font-size: .9rem !important; }}
+[data-testid="stChatInputSubmitButton"] {{ background: #000 !important; border-radius: 999px !important; }}
+[data-testid="stChatInputSubmitButton"] svg {{ fill: #fff !important; color: #fff !important; }}
+
+/* checklist issues: rows divided by hairlines, an upper-case tag */
+.cl-issue {{ border-bottom: 1px solid {LINE}; padding: .35rem 0; margin: 0; font-size: .86rem; line-height: 1.45; }}
+.cl-issue b {{ font-size: .66rem; letter-spacing: .02em; color: {GREY}; margin-right: .5rem; }}
+.cl-issue.blocking b {{ color: {ACCENT}; }}
+.cl-issue.blocking b::before {{ content: ""; display: inline-block; width: .4rem; height: .4rem; border-radius: 50%;
+  background: {ACCENT}; margin-right: .3rem; vertical-align: .05rem; }}
+
+/* cards: black, square, a small blue square in the top-right corner */
+.cl-card {{ position: relative; background: {CARD}; color: #F7F7F7; padding: .7rem 2rem .75rem .9rem; margin-top: .5rem;
+  font-size: .86rem; line-height: 1.45; }}
+.cl-card::after {{ content: ""; position: absolute; top: 0; right: 0; width: .7rem; height: .7rem; background: {ACCENT}; }}
+.cl-card * {{ color: #F7F7F7 !important; }}
+.cl-card code {{ background: transparent !important; color: {SOFT} !important; font-family: {MONO} !important; }}
+.cl-card-title {{ font-size: 1.05rem; font-weight: 500; letter-spacing: -.02em; display: block; margin-bottom: .25rem; }}
+.cl-card-title code {{ font-size: .68rem; margin-left: .3rem; color: {SOFT} !important; }}
+
+/* sidebar */
+.cl-brand {{ font-size: 1.35rem !important; font-weight: 500; letter-spacing: -.04em; color: #000; margin: 0 0 .15rem 0 !important; line-height: 1; }}
+[data-testid="stProgress"] [data-testid="stMarkdownContainer"] p {{ font-size: .78rem; color: {DIM}; }}
+[data-testid="stProgressBarTrack"] {{ height: 3px !important; }}
+.cl-swatch {{ display: inline-block; width: .7em; height: .7em; border-radius: 50%; margin: 0 .3em 0 .9em; vertical-align: -.02em; }}
+.cl-legend {{ font-size: .76rem; color: {DIM}; }}
+.st-key-exports {{ background: {PANEL}; padding: .5rem .7rem; border-left: 2px solid #000; }}
+[data-testid="stSegmentedControl"] button p {{ font-size: .78rem !important; }}
 </style>
 """, unsafe_allow_html=True)
 
@@ -139,8 +222,8 @@ def md_html(text: str) -> str:
     return t.replace("\n", "<br>")
 
 
-def show(svg: str) -> None:
-    st.markdown(f'<div class="cl-art">{svg}</div>', unsafe_allow_html=True)
+def show(svg: str, align: str = "") -> None:
+    st.markdown(f'<div class="cl-art {align}">{svg}</div>', unsafe_allow_html=True)
 
 
 def plain(obj) -> None:
@@ -154,7 +237,7 @@ def table(df: pd.DataFrame) -> None:
     for col in df.columns:
         if df[col].dtype == object or pd.api.types.is_string_dtype(df[col]):
             df[col] = df[col].map(lambda v: v.lower() if isinstance(v, str) else v)
-    st.dataframe(df, width="stretch", hide_index=True)
+    st.dataframe(df, width="stretch", hide_index=True, row_height=27)
 
 
 def group_sessions(sessions: list[dict]) -> list[dict]:
@@ -233,7 +316,6 @@ with st.sidebar:
         st.rerun()
     s = current()
 
-    st.write("")
     spent, budget = s.ledger.total, s.settings.budget_usd
     st.progress(min(spent / budget, 1.0) if budget else 1.0, text=f"${spent:.3f} of ${budget:.2f}")
     with st.expander("settings", expanded=s.phase == "intake" and not s.transcript):
@@ -255,18 +337,22 @@ with st.sidebar:
         if s.transcript and cfg.model_dump() != before:
             storage.save(s)  # only when a setting really changed: viewing never reorders the list
     st.caption("right-click a workflow for re-check, skip phase and export.")
-    show(art.ivy_hanging("70%"))
+    show(art.ivy_hanging("52%"))
 
 
 # ---- header ----------------------------------------------------------------------------------
 
 title = storage.display_title(s) if s.transcript else "new workflow"
 now = PHASE_LABEL[s.phase]
-trail = " &nbsp;/&nbsp; ".join(f"<span class='now'>{PHASE_LABEL[p]}</span>" if PHASE_LABEL[p] == now else PHASE_LABEL[p] for p in PHASES)
-st.markdown(f"<h2 style='margin:0'>{html.escape(title)}</h2>", unsafe_allow_html=True)
-rotating_quote(QUOTES)  # a random line from a poet, erased and rewritten every 10 seconds
-st.markdown(f"<div class='cl-phase'>{trail}</div>", unsafe_allow_html=True)
-show(art.ivy_divider("100%"))
+trail = "".join(f"<span class='{'now' if PHASE_LABEL[p] == now else ''}'><i>/{k}</i>{PHASE_LABEL[p]}</span>"
+                for k, p in enumerate(PHASES, 1))
+with st.container(key="cl_head"):
+    h1, h2 = st.columns([5, 2], vertical_alignment="bottom")
+    with h1:
+        st.markdown(f"<div class='cl-steps'>{trail}</div><h1 class='cl-title'>{html.escape(title)}</h1>", unsafe_allow_html=True)
+        rotating_quote(QUOTES)  # a random line from a poet, erased and rewritten every 10 seconds
+    with h2:
+        show(art.ivy_divider("100%"), "right")
 
 files = st.session_state.get("exports")
 if files and st.session_state.get("exports_for") == s.id:
@@ -371,14 +457,14 @@ wf = s.workflow
 tabs = st.tabs(TABS, key="view")
 
 with tabs[0]:  # chat
-    _, mid, _ = st.columns([1, 8, 1])
+    _, mid, _ = st.columns([1, 14, 1])
     with mid:
         box = st.container(height=520, border=False, key="cc_log")
         with box:
             if not s.transcript:
-                show(art.flame_lily("100px", "margin:1.5rem 0 1rem 0"))
+                show(art.flame_lily("84px", "margin:1.2rem 0 .6rem 0"))
                 st.markdown(
-                    "<div class='cc-log' style='text-align:center;color:#8C8275'>describe the workflow in your own words: what starts it, "
+                    "<div class='cc-empty'>describe the workflow in your own words: what starts it, "
                     "what you check, the thresholds, what you decide and what happens next.<br>write everything you know. "
                     "i will ask one question at a time until nothing is left to interpretation.</div>", unsafe_allow_html=True)
             else:
@@ -387,7 +473,7 @@ with tabs[0]:  # chat
         q = s.question
         if q:
             if q.why:
-                st.markdown(f"<div class='cc-why'>⎿&nbsp; {html.escape(q.why)}</div>", unsafe_allow_html=True)
+                st.markdown(f"<div class='cc-why'><span>⎿</span>{html.escape(q.why)}</div>", unsafe_allow_html=True)
             if q.options:
                 with st.container(key="cc_opts"):
                     for k, opt in enumerate(q.options):
@@ -476,7 +562,7 @@ with tabs[3]:  # tests
                              "rules": ", ".join(c.get("fired", []))} for c in run.cases]))
         fired, untested = testing.coverage_of(s, run.cases)
         st.markdown(f"coverage: {len(fired)} of {len(fired) + len(untested)} rules exercised."
-                    + (f" <span style='color:{ROSE}'>not covered: {', '.join(untested)}</span>" if untested else ""),
+                    + (f" <span style='color:{ACCENT}'>not covered: {', '.join(untested)}</span>" if untested else ""),
                     unsafe_allow_html=True)
         for c in run.cases:
             with st.expander(f"{c['name']}  ({c.get('verdict', '')})"):
@@ -504,20 +590,20 @@ with tabs[4]:  # graph: ontology of business assets
         used = o.in_use()
         ncat = sum(1 for e in used if o.is_category(e))
         st.caption(f"{len(used) - ncat} assets in {ncat} categories, across {len({l.session_id for l in o.links})} rulebook(s).")
-    legend = (f"<span class='cl-swatch' style='background:{ROSE};box-shadow:0 0 7px 3px rgba(232,161,172,.45)'></span>category"
-              f"<span class='cl-swatch' style='background:{ROSE}'></span>asset"
+    legend = (f"<div class='cl-legend'><span class='cl-swatch' style='background:{ACCENT};box-shadow:0 0 6px 3px rgba(34,31,195,.3);margin-left:0'></span>category"
+              f"<span class='cl-swatch' style='background:{ACCENT}'></span>asset"
               f"<span class='cl-swatch' style='background:{BG};border:1px solid {INK}'></span>rulebook"
               f"<span class='cl-swatch' style='background:{INK}'></span>confirmed"
-              f"<span class='cl-swatch' style='background:{INK};opacity:.7'></span>stated"
-              f"<span class='cl-swatch' style='background:{BG};border:1px dashed {ROSE}'></span>inferred"
-              f"<span class='cl-swatch' style='background:{BG};border:1px solid {ROSE}'></span>suggested")
+              f"<span class='cl-swatch' style='background:{INK};opacity:.6'></span>stated"
+              f"<span class='cl-swatch' style='background:{BG};border:1px dashed {ACCENT}'></span>inferred"
+              f"<span class='cl-swatch' style='background:{BG};border:1px solid {ACCENT}'></span>suggested</div>")
     if data["nodes"]:
         st.markdown(legend, unsafe_allow_html=True)
         gres = force_graph(data, key=f"graph_{scope.replace(' ', '_')}")
         if gres.select:
             st.session_state.graph_sel = gres.select
         st.caption("drag to turn the graph, drag a node to move it, shift-drag to pan, scroll to zoom, double-click to reset, "
-                   "click for details. rose lines join each asset to its category; a ring around an asset means several "
+                   "click for details. blue lines join each asset to its category; a ring around an asset means several "
                    "rulebooks map to it.")
         if st.session_state.get("graph_sel"):
             graph_details(st.session_state.graph_sel, s, o, titles)
