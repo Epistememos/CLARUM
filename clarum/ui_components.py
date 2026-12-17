@@ -1,7 +1,7 @@
 """Two small interactive components (Streamlit components v2, inline JS, no external libraries).
 
-* session_list: Claude-style list of workflows. Click opens; right-click opens a menu
-  (re-check / skip phase / export).
+* session_list: Claude-style sidebar: brand row with hide and settings icons, new workflow, search,
+  recents (click opens; the ··· button or a right-click opens re-check / skip phase / export) and a budget row.
 * force_graph: Obsidian-style 3D force-directed graph (drag to turn, drag a node to move it,
   scroll to zoom, hover highlights neighbours, click selects a node). Drawn on a canvas with
   its own small perspective projection, so no 3D library is needed.
@@ -18,85 +18,183 @@ from . import art
 INK = art.INK
 BG = art.BG
 ACCENT = art.ACCENT
-PANEL = "#EDEDE9"
+PANEL = "#EDEDE9"  # hover and selection in the sidebar
 SANS = '"Inter Tight", "Inter", "Segoe UI", sans-serif'
 
-# ---- session list ---------------------------------------------------------------------------
+# ---- sidebar: brand row with icons, menu rows, recents, budget row (Claude-style) ----------------
 
 _LIST_CSS = f"""
-.cl-sessions {{ position: relative; font-family: {SANS}; color: {INK}; letter-spacing: -.005em;
-  text-transform: lowercase; user-select: none; }}
-.cl-new {{ width: 100%; display: flex; align-items: center; gap: 8px; text-align: left; background: transparent; color: {INK};
-  border: none; border-radius: 3px; padding: 5px 6px; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; margin-bottom: 4px; }}
-.cl-new:hover {{ background: {PANEL}; }}
-.cl-new .ic {{ width: 18px; height: 18px; border-radius: 50%; background: #000; color: #fff; display: inline-flex;
-  align-items: center; justify-content: center; font-size: 13px; line-height: 1; }}
-.cl-new:hover .ic {{ background: {ACCENT}; }}
-.cl-group {{ font-size: 10.5px; font-weight: 500; color: #8A8984; margin: 9px 0 2px 6px; text-transform: uppercase; letter-spacing: .01em; }}
-.cl-item {{ padding: 4px 6px; border-radius: 3px; cursor: pointer; white-space: nowrap; overflow: hidden;
-  text-overflow: ellipsis; font-size: 13px; line-height: 1.35; }}
+.cl-side {{ position: relative; display: flex; flex-direction: column; height: calc(100vh - 1.3rem); font-family: {SANS};
+  color: {INK}; letter-spacing: -.005em; text-transform: lowercase; user-select: none; font-size: 13.5px; }}
+.cl-side svg {{ width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round;
+  stroke-linejoin: round; flex: none; }}
+.cl-top {{ display: flex; align-items: center; gap: 2px; padding: 0 2px 10px 6px; }}
+.cl-brand {{ flex: 1; font-size: 21px; font-weight: 500; letter-spacing: -.045em; color: #000; text-transform: uppercase; line-height: 1; }}
+.cl-icon {{ display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 6px;
+  color: {INK}; cursor: pointer; background: transparent; border: none; padding: 0; }}
+.cl-icon:hover {{ background: {PANEL}; }}
+.cl-icon.gear:hover {{ color: {ACCENT}; }}
+.cl-nav {{ display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 6px; cursor: pointer; }}
+.cl-nav:hover {{ background: {PANEL}; }}
+.cl-nav.new {{ background: {PANEL}; font-weight: 500; }}
+.cl-nav.new:hover {{ background: #E4E3DE; }}
+.cl-nav .key {{ margin-left: auto; font-size: 11px; color: #8A8984; }}
+.cl-search {{ display: flex; align-items: center; gap: 10px; padding: 4px 8px; border-radius: 6px; background: #fff;
+  box-shadow: inset 0 0 0 1px {INK}; }}
+.cl-search input {{ flex: 1; min-width: 0; border: none; outline: none; background: transparent; font: inherit; color: {INK};
+  padding: 3px 0; text-transform: lowercase; }}
+.cl-label {{ display: flex; align-items: center; gap: 4px; margin: 16px 0 4px 8px; font-size: 11px; font-weight: 500; color: #8A8984;
+  text-transform: uppercase; letter-spacing: .01em; cursor: pointer; width: max-content; }}
+.cl-label svg {{ width: 13px; height: 13px; transition: transform .15s; }}
+.cl-label.shut svg {{ transform: rotate(-90deg); }}
+.cl-scroll {{ flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0 -4px; padding: 0 4px; }}
+.cl-item {{ position: relative; display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }}
 .cl-item:hover {{ background: {PANEL}; }}
 .cl-item.sel {{ background: #fff; box-shadow: inset 2px 0 0 {ACCENT}; }}
-.cl-item .ph {{ font-size: 10.5px; color: #8A8984; margin-left: 6px; }}
-.cl-menu {{ position: absolute; z-index: 10; min-width: 150px; background: #0B0B0A; color: #F7F7F7; border: none;
-  border-radius: 3px; padding: 3px; box-shadow: 0 6px 20px rgba(0,0,0,.18); }}
-.cl-menu div {{ padding: 5px 10px; border-radius: 2px; cursor: pointer; font-size: 12.5px; }}
+.cl-item .t {{ flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+.cl-item .ph {{ font-size: 10.5px; color: #8A8984; white-space: nowrap; }}
+.cl-item .more {{ display: none; width: 22px; height: 22px; margin: -3px -4px -3px 0; }}
+.cl-item:hover .ph, .cl-item.menu-open .ph {{ display: none; }}
+.cl-item:hover .more, .cl-item.menu-open .more {{ display: inline-flex; }}
+.cl-item .more:hover {{ background: #E4E3DE; }}
+.cl-empty {{ font-size: 12.5px; color: #8A8984; margin: 4px 8px; }}
+.cl-ivy {{ text-align: center; padding: 18px 0 8px 0; line-height: 0; opacity: .9; }}
+.cl-foot {{ display: flex; align-items: center; gap: 10px; padding: 10px 6px 2px 6px; margin-top: 6px; border-top: 1px solid #E4E3DE;
+  cursor: pointer; border-radius: 0 0 6px 6px; }}
+.cl-foot:hover .cost {{ color: {ACCENT}; }}
+.cl-foot .ring {{ width: 26px; height: 26px; }}
+.cl-foot .ring svg {{ width: 26px; height: 26px; stroke-width: 2.6; transform: rotate(-90deg); }}
+.cl-foot .txt {{ flex: 1; min-width: 0; line-height: 1.25; }}
+.cl-foot .cost {{ font-weight: 500; }}
+.cl-foot .sub {{ font-size: 11px; color: #8A8984; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+.cl-menu {{ position: absolute; z-index: 10; min-width: 150px; background: #0B0B0A; color: #F7F7F7; border-radius: 6px; padding: 4px;
+  box-shadow: 0 6px 20px rgba(0,0,0,.18); }}
+.cl-menu div {{ padding: 6px 10px; border-radius: 4px; cursor: pointer; font-size: 12.5px; }}
 .cl-menu div:hover {{ background: {ACCENT}; }}
 .cl-menu div.off {{ opacity: .35; cursor: default; }}
 .cl-menu div.off:hover {{ background: transparent; }}
-.cl-empty {{ font-size: 12.5px; color: #8A8984; margin: 4px 6px; }}
 """
 
-_LIST_JS = """
+_LIST_JS = r"""
+const ICONS = {
+  panel: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg>',
+  gear: '<svg viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>',
+  plus: '<svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg>',
+  search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+  chevron: '<svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>',
+  more: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>',
+};
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const icon = (name, cls) => { const b = el('button', 'cl-icon ' + (cls || '')); b.innerHTML = ICONS[name]; return b; };
+
 export default function(component) {
   const { data, setTriggerValue, parentElement } = component;
-  const old = parentElement.querySelector('.cl-sessions');
+  const st = parentElement.__clState || (parentElement.__clState = { shut: false, searching: false, q: '' });
+  const old = parentElement.querySelector('.cl-side');
   if (old) old.remove();
-  const root = document.createElement('div');
-  root.className = 'cl-sessions';
+  const root = el('div', 'cl-side');
   parentElement.appendChild(root);
+  let menu = null;
+  const close = () => { if (menu) { menu.remove(); menu = null; root.querySelectorAll('.menu-open').forEach(x => x.classList.remove('menu-open')); } };
 
-  const nb = document.createElement('button');
-  nb.className = 'cl-new';
-  const ic = document.createElement('span'); ic.className = 'ic'; ic.textContent = '+';
-  nb.appendChild(ic); nb.appendChild(document.createTextNode('new workflow'));
+  // top row: brand, then hide-sidebar and settings icons
+  const top = el('div', 'cl-top');
+  top.appendChild(el('div', 'cl-brand', 'clarum'));
+  const hide = icon('panel'); hide.title = 'hide sidebar';
+  hide.onclick = () => { const b = document.querySelector('[data-testid="stSidebarCollapseButton"] button'); if (b) b.click(); };
+  const gear = icon('gear', 'gear'); gear.title = 'settings';
+  gear.onclick = () => setTriggerValue('settings', Date.now());
+  top.append(hide, gear);
+  root.appendChild(top);
+
+  // menu rows
+  const nb = el('div', 'cl-nav new'); nb.innerHTML = ICONS.plus; nb.appendChild(el('span', '', 'new workflow'));
   nb.onclick = () => setTriggerValue('new', Date.now());
   root.appendChild(nb);
+  const searchSlot = el('div');
+  root.appendChild(searchSlot);
 
-  let menu = null;
-  const close = () => { if (menu) { menu.remove(); menu = null; } };
-  const groups = data.groups || [];
-  if (!groups.length) {
-    const e = document.createElement('div'); e.className = 'cl-empty'; e.textContent = 'no workflows yet'; root.appendChild(e);
-  }
-  for (const g of groups) {
-    const h = document.createElement('div'); h.className = 'cl-group'; h.textContent = g.label; root.appendChild(h);
-    for (const it of g.items) {
-      const d = document.createElement('div');
-      d.className = 'cl-item' + (it.id === data.current ? ' sel' : '');
-      d.title = it.title;
-      d.textContent = it.title;
-      const ph = document.createElement('span'); ph.className = 'ph'; ph.textContent = it.phase; d.appendChild(ph);
-      d.onclick = () => { close(); setTriggerValue('open', it.id); };
-      d.oncontextmenu = (ev) => {
-        ev.preventDefault(); close();
-        const r = root.getBoundingClientRect();
-        menu = document.createElement('div'); menu.className = 'cl-menu';
-        menu.style.left = Math.min(ev.clientX - r.left, r.width - 150) + 'px';
-        menu.style.top = (ev.clientY - r.top) + 'px';
-        for (const [label, action, off] of [['re-check', 'recheck', false], ['skip phase', 'skip', it.complete], ['export', 'export', false]]) {
-          const m = document.createElement('div');
-          m.textContent = label;
-          if (off) { m.className = 'off'; }
-          else { m.onclick = (e2) => { e2.stopPropagation(); close(); setTriggerValue('action', { id: it.id, action, t: Date.now() }); }; }
-          menu.appendChild(m);
-        }
-        root.appendChild(menu);
-        setTimeout(() => window.addEventListener('click', close, { once: true }), 0);
-      };
-      root.appendChild(d);
+  // recents: a label that folds the list, then the list (it scrolls; the budget row stays at the bottom)
+  const label = el('div', 'cl-label' + (st.shut ? ' shut' : ''));
+  label.appendChild(el('span', '', 'recents')); label.insertAdjacentHTML('beforeend', ICONS.chevron);
+  root.appendChild(label);
+  const scroll = el('div', 'cl-scroll');
+  root.appendChild(scroll);
+  const list = el('div');
+  scroll.appendChild(list);
+
+  const openMenu = (it, row, x, y) => {
+    close();
+    const r = root.getBoundingClientRect();
+    row.classList.add('menu-open');
+    menu = el('div', 'cl-menu');
+    menu.style.left = Math.min(x - r.left, r.width - 152) + 'px';
+    menu.style.top = (y - r.top) + 'px';
+    for (const [text, action, off] of [['re-check', 'recheck', false], ['skip phase', 'skip', it.complete], ['export', 'export', false]]) {
+      const m = el('div', off ? 'off' : '', text);
+      if (!off) m.onclick = (e2) => { e2.stopPropagation(); close(); setTriggerValue('action', { id: it.id, action, t: Date.now() }); };
+      menu.appendChild(m);
     }
-  }
+    root.appendChild(menu);
+    setTimeout(() => window.addEventListener('click', close, { once: true }), 0);
+  };
+
+  const draw = () => {
+    list.replaceChildren();
+    if (st.shut) return;
+    const q = st.q.trim().toLowerCase();
+    const items = (data.items || []).filter(it => !q || it.title.toLowerCase().includes(q));
+    if (!items.length) list.appendChild(el('div', 'cl-empty', q ? 'no workflow matches' : 'no workflows yet'));
+    for (const it of items) {
+      const row = el('div', 'cl-item' + (it.id === data.current ? ' sel' : ''));
+      row.title = it.title;
+      row.appendChild(el('span', 't', it.title));
+      row.appendChild(el('span', 'ph', it.phase));
+      const more = icon('more', 'more'); more.title = 're-check, skip phase, export';
+      more.onclick = (ev) => { ev.stopPropagation(); const b = more.getBoundingClientRect(); openMenu(it, row, b.right - 150, b.bottom + 4); };
+      row.appendChild(more);
+      row.onclick = () => { close(); setTriggerValue('open', it.id); };
+      row.oncontextmenu = (ev) => { ev.preventDefault(); openMenu(it, row, ev.clientX, ev.clientY); };
+      list.appendChild(row);
+    }
+  };
+
+  const drawSearch = () => {
+    searchSlot.replaceChildren();
+    if (!st.searching) {
+      const sb = el('div', 'cl-nav'); sb.innerHTML = ICONS.search; sb.appendChild(el('span', '', 'search'));
+      sb.onclick = () => { st.searching = true; drawSearch(); };
+      searchSlot.appendChild(sb);
+      return;
+    }
+    const box = el('div', 'cl-search'); box.innerHTML = ICONS.search;
+    const inp = el('input'); inp.placeholder = 'search workflows'; inp.value = st.q;
+    inp.oninput = () => { st.q = inp.value; if (st.shut) { st.shut = false; label.classList.remove('shut'); } draw(); };
+    inp.onkeydown = (e) => { if (e.key === 'Escape') { st.q = ''; st.searching = false; drawSearch(); draw(); } };
+    inp.onblur = () => { if (!st.q) { st.searching = false; drawSearch(); } };
+    box.appendChild(inp); searchSlot.appendChild(box);
+    setTimeout(() => inp.focus(), 0);
+  };
+
+  label.onclick = () => { st.shut = !st.shut; label.classList.toggle('shut', st.shut); draw(); };
+  drawSearch(); draw();
+
+  // the ivy hangs below the list
+  if (data.art) { const ivy = el('div', 'cl-ivy'); ivy.innerHTML = data.art; scroll.appendChild(ivy); }
+
+  // budget row, pinned at the bottom: a ring for the share of the budget spent, the cost, the model
+  const f = data.foot || {};
+  const foot = el('div', 'cl-foot'); foot.title = 'settings';
+  const share = Math.max(0, Math.min(1, f.share || 0)), c = 2 * Math.PI * 9;
+  const ring = el('span', 'ring');
+  ring.innerHTML = `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" stroke="#E4E3DE"/>` +
+    `<circle cx="12" cy="12" r="9" stroke="${share >= 1 ? '#C0392B' : '#221FC3'}" stroke-dasharray="${(share * c).toFixed(2)} ${c.toFixed(2)}"/></svg>`;
+  const txt = el('div', 'txt');
+  txt.append(el('div', 'cost', f.cost || ''), el('div', 'sub', f.sub || ''));
+  foot.append(ring, txt);
+  foot.onclick = () => setTriggerValue('settings', Date.now());
+  root.appendChild(foot);
+
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
 }
 """
@@ -104,9 +202,11 @@ export default function(component) {
 _session_list = st.components.v2.component("clarum_session_list", css=_LIST_CSS, js=_LIST_JS)
 
 
-def session_list(groups: list[dict], current: str | None, key: str = "sessions"):
-    return _session_list(data={"groups": groups, "current": current}, key=key,
-                         on_open_change=lambda: None, on_action_change=lambda: None, on_new_change=lambda: None)
+def session_list(items: list[dict], current: str | None, foot: dict, art_svg: str = "", key: str = "sessions"):
+    """Claude-style sidebar. Returns triggers: open (id), new, action ({id, action}), settings."""
+    return _session_list(data={"items": items, "current": current, "foot": foot, "art": art_svg}, key=key,
+                         on_open_change=lambda: None, on_action_change=lambda: None, on_new_change=lambda: None,
+                         on_settings_change=lambda: None)
 
 
 # ---- force graph ----------------------------------------------------------------------------

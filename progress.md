@@ -123,6 +123,11 @@ Not committed yet:
   describe"). The poem line is typed in blue; the ivy sits beside the title and in the sidebar, the lily on the
   empty chat. Everything is denser: smaller gaps, shorter table rows, compact expanders. The chat no longer
   forces weight 300.
+- Sidebar laid out like Claude's: the name with a hide-sidebar icon and a settings gear, then "new workflow" and
+  "search" (filters as you type), a foldable "recents" list where hovering a workflow shows a ··· button for its
+  actions (right-click still works), and a budget row fixed at the bottom (a ring for the share spent, the cost,
+  the model and effort). Settings moved from the sidebar into a window. Screenshots retaken, one added for the
+  settings window.
 
 ## Open issues
 

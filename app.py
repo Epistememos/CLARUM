@@ -1,7 +1,6 @@
 """CLARUM: test UI.   Run:  streamlit run app.py"""
 from __future__ import annotations
 
-import datetime as dt
 import html
 import io
 import json
@@ -53,8 +52,6 @@ body *, body *::placeholder {{ text-transform: lowercase !important; }}
 [data-testid="stMarkdownContainer"] p:last-child, [data-testid="stCaptionContainer"] p:last-child {{ margin-bottom: 0; }}
 [data-testid="stMarkdownContainer"] ul, [data-testid="stMarkdownContainer"] ol {{ margin: 0 0 .4rem 0; padding-left: 1.2rem; }}
 [data-testid="stMarkdownContainer"] li {{ margin: 0 0 .1rem 0; line-height: 1.45; }}
-[data-testid="stSidebarUserContent"] {{ padding: .9rem 1rem 1rem 1rem !important; }}
-[data-testid="stSidebarHeader"] {{ height: .6rem; padding: 0; }}
 header[data-testid="stHeader"] {{ background: transparent; height: 2rem; }}
 
 /* the header: eyebrow trail, big tight title, the poem in blue, then a hairline rule */
@@ -179,10 +176,12 @@ p.cl-section {{ font-size: .72rem !important; font-weight: 500; letter-spacing: 
 .cl-card-title {{ font-size: 1.05rem; font-weight: 500; letter-spacing: -.02em; display: block; margin-bottom: .25rem; }}
 .cl-card-title code {{ font-size: .68rem; margin-left: .3rem; color: {SOFT} !important; }}
 
-/* sidebar */
-.cl-brand {{ font-size: 1.35rem !important; font-weight: 500; letter-spacing: -.04em; color: #000; margin: 0 0 .15rem 0 !important; line-height: 1; }}
-[data-testid="stProgress"] [data-testid="stMarkdownContainer"] p {{ font-size: .78rem; color: {DIM}; }}
-[data-testid="stProgressBarTrack"] {{ height: 3px !important; }}
+/* sidebar: one component fills it (brand row, menu, recents, budget row). Streamlit's own header is hidden;
+   the panel icon in the brand row presses its collapse button. */
+[data-testid="stSidebarHeader"] {{ display: none !important; }}
+[data-testid="stSidebarUserContent"] {{ padding: .65rem .7rem .65rem .7rem !important; }}
+[data-testid="stSidebarContent"] {{ overflow: hidden !important; }}
+[data-testid="stDialog"] [data-testid="stVerticalBlock"] {{ gap: .45rem; }}
 .cl-swatch {{ display: inline-block; width: .7em; height: .7em; border-radius: 50%; margin: 0 .3em 0 .9em; vertical-align: -.02em; }}
 .cl-legend {{ font-size: .76rem; color: {DIM}; }}
 .st-key-exports {{ background: {PANEL}; padding: .5rem .7rem; border-left: 2px solid #000; }}
@@ -240,16 +239,10 @@ def table(df: pd.DataFrame) -> None:
     st.dataframe(df, width="stretch", hide_index=True, row_height=27)
 
 
-def group_sessions(sessions: list[dict]) -> list[dict]:
-    today = dt.date.today()
-    buckets: dict[str, list] = {}
-    for x in sessions:
-        age = (today - dt.date.fromtimestamp(x["modified"])).days
-        label = "today" if age <= 0 else "yesterday" if age == 1 else "previous 7 days" if age < 7 else "previous 30 days" if age < 30 else "older"
-        buckets.setdefault(label, []).append({"id": x["id"], "title": x["title"], "phase": PHASE_LABEL[x["phase"]],
-                                              "complete": x["phase"] == "complete"})
-    order = ["today", "yesterday", "previous 7 days", "previous 30 days", "older"]
-    return [{"label": k, "items": buckets[k]} for k in order if k in buckets]
+def recent_items(sessions: list[dict]) -> list[dict]:
+    """The sidebar's recents: most recently active first (storage already sorts them)."""
+    return [{"id": x["id"], "title": x["title"], "phase": PHASE_LABEL[x["phase"]], "complete": x["phase"] == "complete"}
+            for x in sessions]
 
 
 def open_session(session_id: str) -> engine.Session:
@@ -297,12 +290,39 @@ wanted = st.query_params.get("session")  # direct link: ?session=<id>
 if wanted and "session" not in st.session_state and any(x["id"] == wanted for x in sessions):
     st.session_state.session = storage.load(wanted)
 
+@st.dialog("settings")
+def settings_dialog() -> None:
+    s = current()
+    cfg = s.settings
+    before = cfg.model_dump()
+    c1, c2 = st.columns(2)
+    cfg.user_mode = c1.radio("Expert", ["non_technical", "technical"], index=["non_technical", "technical"].index(cfg.user_mode),
+                             format_func=lambda v: "Non-technical" if v == "non_technical" else "Technical")
+    cfg.domain = c2.radio("Domain", ["compliance", "operations"], index=["compliance", "operations"].index(cfg.domain),
+                          format_func=str.capitalize)
+    models = list(PRICES)
+    cfg.model = c1.selectbox("Interviewer model", models, index=models.index(cfg.model) if cfg.model in models else 0)
+    cfg.tester_model = c2.selectbox("Tester model", models, index=models.index(cfg.tester_model) if cfg.tester_model in models else 0)
+    cfg.effort = c1.select_slider("Effort", ["low", "medium", "high"], value=cfg.effort)
+    cfg.budget_usd = c2.number_input("Budget per interview (USD)", min_value=0.05, value=float(cfg.budget_usd), step=0.25)
+    cfg.max_suggestions = st.slider("Best-practice suggestions", 0, 10, cfg.max_suggestions)
+    cfg.mask_pii = st.checkbox("Mask personal data", cfg.mask_pii)
+    cfg.web_search = st.checkbox("Web search for best practices", cfg.web_search)
+    cfg.use_fallbacks = st.checkbox("Refusal fallback", cfg.use_fallbacks)
+    if s.transcript and cfg.model_dump() != before:
+        storage.save(s)  # only when a setting really changed: viewing never reorders the list
+    st.caption("these settings belong to the open workflow. a new workflow starts with the defaults.")
+    if st.button("done", type="primary"):
+        st.rerun()
+
+
 with st.sidebar:
-    st.markdown("<p class='cl-brand'>clarum</p>", unsafe_allow_html=True)
-    st.caption("from expert knowledge to precise rules.")
     s = current()
     saved_ids = {x["id"] for x in sessions}
-    res = session_list(group_sessions(sessions), s.id if s.id in saved_ids else None)
+    spent, budget = s.ledger.total, s.settings.budget_usd
+    foot = {"cost": f"${spent:.3f} of ${budget:.2f}", "share": spent / budget if budget else 1.0,
+            "sub": f"{s.settings.model.removeprefix('claude-')} · {s.settings.effort} effort"}
+    res = session_list(recent_items(sessions), s.id if s.id in saved_ids else None, foot, art.ivy_hanging("46%"))
     if res.new:
         st.session_state.session = engine.Session()
         st.session_state.pop("graph_sel", None)
@@ -314,30 +334,9 @@ with st.sidebar:
         with st.spinner("working..."):
             run_action(res.action["id"], res.action["action"])
         st.rerun()
+    if res.settings:
+        settings_dialog()
     s = current()
-
-    spent, budget = s.ledger.total, s.settings.budget_usd
-    st.progress(min(spent / budget, 1.0) if budget else 1.0, text=f"${spent:.3f} of ${budget:.2f}")
-    with st.expander("settings", expanded=s.phase == "intake" and not s.transcript):
-        cfg = s.settings
-        before = cfg.model_dump()
-        cfg.user_mode = st.radio("Expert", ["non_technical", "technical"], index=["non_technical", "technical"].index(cfg.user_mode),
-                                 format_func=lambda v: "Non-technical" if v == "non_technical" else "Technical")
-        cfg.domain = st.selectbox("Domain", ["compliance", "operations"], index=["compliance", "operations"].index(cfg.domain),
-                                  format_func=str.capitalize)
-        models = list(PRICES)
-        cfg.model = st.selectbox("Interviewer model", models, index=models.index(cfg.model) if cfg.model in models else 0)
-        cfg.tester_model = st.selectbox("Tester model", models, index=models.index(cfg.tester_model) if cfg.tester_model in models else 0)
-        cfg.effort = st.select_slider("Effort", ["low", "medium", "high"], value=cfg.effort)
-        cfg.budget_usd = st.number_input("Budget per interview (USD)", min_value=0.05, value=float(cfg.budget_usd), step=0.25)
-        cfg.max_suggestions = st.slider("Best-practice suggestions", 0, 10, cfg.max_suggestions)
-        cfg.mask_pii = st.checkbox("Mask personal data", cfg.mask_pii)
-        cfg.web_search = st.checkbox("Web search for best practices", cfg.web_search)
-        cfg.use_fallbacks = st.checkbox("Refusal fallback", cfg.use_fallbacks)
-        if s.transcript and cfg.model_dump() != before:
-            storage.save(s)  # only when a setting really changed: viewing never reorders the list
-    st.caption("right-click a workflow for re-check, skip phase and export.")
-    show(art.ivy_hanging("52%"))
 
 
 # ---- header ----------------------------------------------------------------------------------

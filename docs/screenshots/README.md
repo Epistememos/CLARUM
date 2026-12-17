@@ -14,10 +14,10 @@ session is not there):
 .venv\Scripts\python scripts\screenshots.py http://localhost:8502 [real-session-id]
 ```
 
-Design: deep brown-black background (`#0F0700`), warm off-white text (`#EFE8DC`; no pure white or pure black
-anywhere), one light rose accent (`#E8A1AC`), lowercase everywhere, Anthropic Sans and Serif with open
-fallbacks (Inter, Source Serif 4), a monospace chat transcript, and pen-and-ink line art: trailing ivy and a flame
-lily.
+Design, modelled on poetic.com: paper-white page (`#FDFDFC`), near-black ink (`#21201C`), one ultramarine accent
+(`#221FC3`), and Inter Tight. Big tight headings, small upper-case labels after a dot, black pill buttons, thin
+rules instead of boxes, black cards with a blue corner square. Lowercase text, a dense layout, and pen-and-ink line
+art: trailing ivy and a flame lily.
 
 ---
 
@@ -25,25 +25,31 @@ lily.
 
 ![new workflow](01_new_workflow.png)
 
-**Sidebar**: works like a chat app.
-- **+ new workflow** starts a fresh interview.
-- **Workflow list**, grouped by *today / yesterday / previous 7 days / previous 30 days / older*, most recently
-  active first. Each workflow shows its own name (set during the interview) and its phase in small print. Click
-  one to open it. **Right-click** one for its actions (see screenshot 10).
-- **Cost bar**: money spent on the open workflow against its budget. Nothing more is sent once the budget is
-  reached.
-- **Settings** (open on a new workflow):
-  - *expert*: non-technical (plain language, concrete scenarios) or technical (field names and formulas shown).
-  - *domain*: compliance or operations.
-  - *interviewer model* / *tester model*.
-  - *effort*.
-  - *budget per interview*.
-  - *best-practice suggestions*.
-  - Further down: *mask personal data*, *web search*, *refusal fallback*.
+**Sidebar**: laid out like Claude's.
+- **Top row**: the name, then two icons: the panel icon hides the sidebar, the **gear** opens the settings.
+- **+ new workflow** starts a fresh interview. **search** filters the list as you type (Escape clears it).
+- **Recents**: every workflow, most recently active first, with its phase in small print. Click one to open it.
+  Click *recents* to fold the list. Hover a workflow and click **···** (or right-click it) for its actions (see
+  screenshot 10).
+- **Budget row**, fixed at the bottom: a ring fills with the share of the budget spent, then the cost, the model
+  and the effort. Nothing more is sent once the budget is reached. Clicking it also opens the settings.
+
+![settings](01_settings.png)
+
+**Settings** (a window over the page; they belong to the open workflow):
+- *expert*: non-technical (plain language, concrete scenarios) or technical (field names and formulas shown).
+- *domain*: compliance or operations.
+- *interviewer model* / *tester model*.
+- *effort*.
+- *budget per interview*.
+- *best-practice suggestions*.
+- *mask personal data*, *web search*, *refusal fallback*.
 
 **Main area**
-- **Title**, then a line from a poem (a new one every 10 seconds, erased and typed out again) and the **phase
-  trail** (*describe / clarify / best practices / test / done*), with the current phase in rose.
+- **Phase trail** above the title (*/1 describe /2 clarify /3 best practices /4 test /5 done*), the current phase
+  marked with a blue dot.
+- **Title**, then a line from a poem typed in blue (a new one every 10 seconds, erased and typed out again), with
+  the ivy to the right and a black rule underneath.
 - **One menu**: *chat · rulebook · checklist · tests · graph · code · log*. The chat is part of the menu, and the
   selected tab stays selected when you click buttons, switch workflows or run actions.
 - **Chat, empty**: write everything you know about the workflow in your own words.
@@ -55,18 +61,18 @@ lily.
 ![chat](02_chat.png)
 
 The chat reads like a terminal transcript, so you see what Clarum did between your answer and its next question:
-- **`>` in a grey box**: your message. Here the expert says the 2% tolerance is measured against the purchase
+- **`>` in a grey band with a black edge**: your message. Here the expert says the 2% tolerance is measured against the purchase
   order amount.
 - **grey dot, *thinking***: the model call, with the model, tokens in and out, cost and time.
-- **green dot, *update rulebook***: the new version (v2 → v3) and every element that changed (`~` changed,
+- **blue dot, *update rulebook***: the new version (v2 → v3) and every element that changed (`~` changed,
   `+` added, `-` removed).
-- **green dot, *run checks***: the checklist, recomputed by code: how many items still block, and the first ones.
-- **white dot**: what Clarum tells you, then **one question**. Here it asks about a boundary: is an invoice
+- **blue dot, *run checks***: the checklist, recomputed by code: how many items still block, and the first ones.
+- **black dot**: what Clarum tells you, then **one question**. Here it asks about a boundary: is an invoice
   *exactly* 2% above the order still a match? "up to 2%" and "less than 2%" give different code, so it has to ask.
 - **`⎿` line**: why it asks. Clarum always explains its question.
 - **Numbered answers**: one click. You can always type a free answer in the box below instead.
 
-When the guardrails refuse a change, a rose dot says which and why.
+When the guardrails refuse a change, a red dot says which and why.
 
 ---
 
@@ -115,14 +121,14 @@ report*, *expense*, *receipt*) and maps every element of the rulebook to them:
 - outcomes *apply to* it.
 
 How to read and use it:
-- **Rose discs** are assets. Their size grows with the number of connections.
+- **Blue discs** are assets. Their size grows with the number of connections.
 - **A ring around an asset** means *several rulebooks map to it*.
-- **Small off-white dots** are rulebook elements: full white = confirmed, dimmer = stated, dashed rose =
-  inferred, rose ring = suggested.
+- **Small dark dots** are rulebook elements: black = confirmed, grey = stated, dashed blue = inferred, blue
+  ring = suggested.
 - **Lines** show what each element uses and which asset it is about.
 - Like Obsidian: **drag** nodes, **scroll** to zoom, **hover** to highlight a node's neighbours,
-  **double-click** to re-centre. **Click** a node for details: for an asset, its description, other names, the
-  rulebooks that use it, and the elements of this rulebook mapped to it.
+  **double-click** to re-centre. **Click** a node for details, shown in a black card under the graph: for an
+  asset, its description, other names, the rulebooks that use it, and the elements of this rulebook mapped to it.
 - **map to ontology / re-map**: one small model call. It proposes the mapping, reusing assets that other
   rulebooks already defined. Code then validates it: asset ids must be valid, links must point to real elements,
   existing assets are never duplicated, and re-mapping replaces the rulebook's old links. The mapping never
@@ -134,7 +140,7 @@ How to read and use it:
 
 ![graph of all rulebooks](06_graph_all_rulebooks.png)
 
-- **All rulebooks**: one shared ontology across every workflow. Hollow circles are rulebooks, rose discs are
+- **All rulebooks**: one shared ontology across every workflow. Hollow circles are rulebooks, blue discs are
   assets, and lines show which rulebook maps to which asset, plus relations between assets (*expense report
   submitted by employee*, *expense supported by receipt*).
 - Here, both demo rulebooks connect through the same *expense report*, *expense* and *receipt*. That is the
@@ -194,16 +200,16 @@ How to read and use it:
 
 ---
 
-## 10. Right-click actions
+## 10. Workflow actions
 
 ![context menu](10_context_menu.png)
 
-Right-click any workflow in the sidebar:
+Hover a workflow in the sidebar and click **···**, or right-click it:
 - **re-check**: re-run the code checklist.
 - **skip phase**: move on to the next phase at your request. Greyed out when the workflow is done.
 - **export**: build all the files.
 
-The action applies to the workflow you right-clicked, and opens it if needed.
+The action applies to that workflow, and opens it if needed.
 
 ---
 

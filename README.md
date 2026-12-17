@@ -82,7 +82,7 @@ clarum/
   export.py    PDF, Obsidian vaults (rulebook + shared ontology), code, tests, zip
   guard.py     PII masking, verbatim-quote check
   storage.py   JSON sessions (pause / resume)
-  ui_components.py  session list with right-click menu, Obsidian-style force graph (inline JS)
+  ui_components.py  Claude-style sidebar (recents, search, settings, budget), Obsidian-style force graph (inline JS)
 app.py         Streamlit test UI
 ```
 

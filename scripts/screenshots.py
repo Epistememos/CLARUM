@@ -28,7 +28,7 @@ def open_app(browser, session: str | None = None):
     # 2x pixels: stays sharp when GitHub shrinks it; reduced motion: the rotating quote is shown whole, never mid-typing
     page = browser.new_page(viewport={"width": W, "height": H}, device_scale_factor=2, reduced_motion="reduce")
     page.goto(BASE + (f"/?session={session}" if session else "/"))
-    page.locator("h2").first.wait_for(timeout=30000)
+    page.locator(".cl-title").first.wait_for(timeout=30000)
     page.wait_for_timeout(2500)  # fonts, svg, graph layout
     return page
 
@@ -59,6 +59,10 @@ with sync_playwright() as p:
 
     page = open_app(browser)
     shot(page, "01_new_workflow")
+    page.locator(".cl-icon.gear").click()  # settings open in a window from the gear in the sidebar
+    page.locator('[data-testid="stDialog"]').wait_for(timeout=10000)
+    page.wait_for_timeout(1500)
+    shot(page, "01_settings")
     page.close()
 
     page = open_app(browser, CHAT)
@@ -91,7 +95,8 @@ with sync_playwright() as p:
     shot(page, "06_graph_all_rulebooks")
     tab(page, "tests")
     shot(page, "08_tests")
-    page.locator(".cl-item.sel").click(button="right")
+    page.locator(".cl-item.sel").hover()
+    page.locator(".cl-item.sel .more").click()  # the ··· button (a right-click opens the same menu)
     page.wait_for_timeout(500)
     page.screenshot(path=str(OUT / "10_context_menu.png"))
     print("saved 10_context_menu")
