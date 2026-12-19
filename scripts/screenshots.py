@@ -28,7 +28,7 @@ def open_app(browser, session: str | None = None):
     # 2x pixels: stays sharp when GitHub shrinks it; reduced motion: the rotating quote is shown whole, never mid-typing
     page = browser.new_page(viewport={"width": W, "height": H}, device_scale_factor=2, reduced_motion="reduce")
     page.goto(BASE + (f"/?session={session}" if session else "/"))
-    page.locator(".cl-title").first.wait_for(timeout=30000)
+    page.locator(".cl-title, .cl-poem").first.wait_for(timeout=30000)  # a workflow, or the home page
     page.wait_for_timeout(2500)  # fonts, svg, graph layout
     return page
 
@@ -58,6 +58,13 @@ with sync_playwright() as p:
     browser = p.chromium.launch(channel="msedge")
 
     page = open_app(browser)
+    shot(page, "00_home")
+    page.locator(".cl-graph").scroll_into_view_if_needed()
+    page.wait_for_timeout(2500)
+    shot(page, "00_home_graph")
+    page.locator(".cl-nav.new").click()
+    page.locator(".cl-title").wait_for(timeout=30000)
+    page.wait_for_timeout(2000)
     shot(page, "01_new_workflow")
     page.locator(".cl-icon.gear").click()  # settings open in a window from the gear in the sidebar
     page.locator('[data-testid="stDialog"]').wait_for(timeout=10000)
@@ -103,6 +110,13 @@ with sync_playwright() as p:
     page.locator(".cl-menu div", has_text="export").click()
     page.wait_for_timeout(4000)
     shot(page, "11_export")
+    page.close()
+
+    page = open_app(browser)
+    page.locator(".cl-nav", has_text="workflows").click()  # manage and deploy (nothing is deployed for the picture)
+    page.locator(".cl-th").first.wait_for(timeout=30000)
+    page.wait_for_timeout(2000)
+    shot(page, "12_workflows")
     page.close()
 
     if REAL:

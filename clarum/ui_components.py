@@ -3,7 +3,8 @@
 * session_list: Claude-style sidebar: brand row with hide and settings icons, new workflow, search,
   recents (click opens; the ··· button or a right-click opens re-check / skip phase / export) and a budget row.
 * force_graph: Obsidian-style 3D force-directed graph (drag to turn, drag a node to move it,
-  scroll to zoom, hover highlights neighbours, click selects a node). Drawn on a canvas with
+  scroll to zoom, hover highlights neighbours). A click focuses a node: it moves to the middle of a flat
+  map with its neighbours around it, each line named by its relationship, and is reported to Python. Drawn on a canvas with
   its own small perspective projection, so no 3D library is needed.
 
 All text coming from sessions or the model is inserted with textContent / canvas fillText,
@@ -29,7 +30,9 @@ _LIST_CSS = f"""
 .cl-side svg {{ width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round;
   stroke-linejoin: round; flex: none; }}
 .cl-top {{ display: flex; align-items: center; gap: 2px; padding: 0 2px 10px 6px; }}
-.cl-brand {{ flex: 1; font-size: 21px; font-weight: 500; letter-spacing: -.045em; color: #000; text-transform: uppercase; line-height: 1; }}
+.cl-brand {{ font-size: 21px; font-weight: 500; letter-spacing: -.045em; color: #000; text-transform: uppercase; line-height: 1;
+  cursor: pointer; margin-right: auto; }}
+.cl-brand:hover {{ color: {ACCENT}; }}
 .cl-icon {{ display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 6px;
   color: {INK}; cursor: pointer; background: transparent; border: none; padding: 0; }}
 .cl-icon:hover {{ background: {PANEL}; }}
@@ -39,6 +42,7 @@ _LIST_CSS = f"""
 .cl-nav.new {{ background: {PANEL}; font-weight: 500; }}
 .cl-nav.new:hover {{ background: #E4E3DE; }}
 .cl-nav .key {{ margin-left: auto; font-size: 11px; color: #8A8984; }}
+.cl-nav.on {{ background: #fff; box-shadow: inset 2px 0 0 {ACCENT}; }}
 .cl-search {{ display: flex; align-items: center; gap: 10px; padding: 4px 8px; border-radius: 6px; background: #fff;
   box-shadow: inset 0 0 0 1px {INK}; }}
 .cl-search input {{ flex: 1; min-width: 0; border: none; outline: none; background: transparent; font: inherit; color: {INK};
@@ -53,6 +57,7 @@ _LIST_CSS = f"""
 .cl-item.sel {{ background: #fff; box-shadow: inset 2px 0 0 {ACCENT}; }}
 .cl-item .t {{ flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
 .cl-item .ph {{ font-size: 10.5px; color: #8A8984; white-space: nowrap; }}
+.cl-item .ph.live {{ color: {ACCENT}; }}
 .cl-item .more {{ display: none; width: 22px; height: 22px; margin: -3px -4px -3px 0; }}
 .cl-item:hover .ph, .cl-item.menu-open .ph {{ display: none; }}
 .cl-item:hover .more, .cl-item.menu-open .more {{ display: inline-flex; }}
@@ -83,6 +88,7 @@ const ICONS = {
   search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
   chevron: '<svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>',
   more: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>',
+  layers: '<svg viewBox="0 0 24 24"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg>',
 };
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const icon = (name, cls) => { const b = el('button', 'cl-icon ' + (cls || '')); b.innerHTML = ICONS[name]; return b; };
@@ -99,7 +105,9 @@ export default function(component) {
 
   // top row: brand, then hide-sidebar and settings icons
   const top = el('div', 'cl-top');
-  top.appendChild(el('div', 'cl-brand', 'clarum'));
+  const brand = el('div', 'cl-brand', 'clarum'); brand.title = 'home';
+  brand.onclick = () => setTriggerValue('home', Date.now());
+  top.appendChild(brand);
   const hide = icon('panel'); hide.title = 'hide sidebar';
   hide.onclick = () => { const b = document.querySelector('[data-testid="stSidebarCollapseButton"] button'); if (b) b.click(); };
   const gear = icon('gear', 'gear'); gear.title = 'settings';
@@ -113,6 +121,10 @@ export default function(component) {
   root.appendChild(nb);
   const searchSlot = el('div');
   root.appendChild(searchSlot);
+  const mg = el('div', 'cl-nav' + (data.view === 'manage' ? ' on' : '')); mg.innerHTML = ICONS.layers;
+  mg.appendChild(el('span', '', 'workflows')); mg.title = 'manage and deploy workflows';
+  mg.onclick = () => setTriggerValue('manage', Date.now());
+  root.appendChild(mg);
 
   // recents: a label that folds the list, then the list (it scrolls; the budget row stays at the bottom)
   const label = el('div', 'cl-label' + (st.shut ? ' shut' : ''));
@@ -149,7 +161,7 @@ export default function(component) {
       const row = el('div', 'cl-item' + (it.id === data.current ? ' sel' : ''));
       row.title = it.title;
       row.appendChild(el('span', 't', it.title));
-      row.appendChild(el('span', 'ph', it.phase));
+      row.appendChild(el('span', 'ph' + (it.live ? ' live' : ''), it.live ? 'live' : it.phase));
       const more = icon('more', 'more'); more.title = 're-check, skip phase, export';
       more.onclick = (ev) => { ev.stopPropagation(); const b = more.getBoundingClientRect(); openMenu(it, row, b.right - 150, b.bottom + 4); };
       row.appendChild(more);
@@ -202,17 +214,24 @@ export default function(component) {
 _session_list = st.components.v2.component("clarum_session_list", css=_LIST_CSS, js=_LIST_JS)
 
 
-def session_list(items: list[dict], current: str | None, foot: dict, art_svg: str = "", key: str = "sessions"):
-    """Claude-style sidebar. Returns triggers: open (id), new, action ({id, action}), settings."""
-    return _session_list(data={"items": items, "current": current, "foot": foot, "art": art_svg}, key=key,
+def session_list(items: list[dict], current: str | None, foot: dict, art_svg: str = "", view: str = "", key: str = "sessions"):
+    """Claude-style sidebar. Returns triggers: home, manage, open (id), new, action ({id, action}), settings."""
+    return _session_list(data={"items": items, "current": current, "foot": foot, "art": art_svg, "view": view}, key=key,
                          on_open_change=lambda: None, on_action_change=lambda: None, on_new_change=lambda: None,
-                         on_settings_change=lambda: None)
+                         on_settings_change=lambda: None, on_home_change=lambda: None, on_manage_change=lambda: None)
 
 
 # ---- force graph ----------------------------------------------------------------------------
 
 _GRAPH_CSS = f"""
-.cl-graph {{ width: 100%; border: 1px solid #E4E3DE; overflow: hidden; background: {BG}; }}
+.cl-graph {{ position: relative; width: 100%; border: 1px solid #E4E3DE; overflow: hidden; background: {BG}; }}
+.cl-focusbar {{ position: absolute; top: 10px; left: 12px; right: 12px; display: none; align-items: baseline; gap: 10px;
+  font-family: {SANS}; text-transform: lowercase; pointer-events: none; }}
+.cl-focusbar .nm {{ font-size: 15px; font-weight: 500; letter-spacing: -.02em; color: #000; }}
+.cl-focusbar .in {{ font-size: 11.5px; color: #8A8984; }}
+.cl-focusbar button {{ margin-left: auto; pointer-events: auto; border: none; border-radius: 999px; background: #000; color: #fff;
+  font: inherit; font-size: 12px; font-weight: 500; padding: 4px 12px; cursor: pointer; }}
+.cl-focusbar button:hover {{ background: {ACCENT}; }}
 .cl-graph canvas {{ display: block; cursor: grab; }}
 """
 
@@ -323,65 +342,164 @@ export default function(component) {
     return [x1 * cyw - z1 * syw + cx, y + cy, x1 * syw + z1 * cyw + cz];
   };
 
+  // ---- focus: a click lays the node out flat in the middle, its neighbours in a ring, each line named ----
+  const sig = nodes.map(n => n.id).join('|');  // another graph in the same place starts fresh
+  if (!parentElement.__clKeep || parentElement.__clKeep.sig !== sig) parentElement.__clKeep = { sig };
+  const keep = parentElement.__clKeep;  // survives the rerun each click causes
+  let mode = '3d', fidx = -1, lay = new Map(), rel = new Map(), from = null, t0 = 0;
+  const T = still ? 1 : 420, ease = (x) => 1 - Math.pow(1 - x, 3);
+  const words = (s) => String(s || '').replace(/_/g, ' ');
+  const layout = (fi) => {  // neighbours on a ring around the centre, the same relationship side by side
+    rel = new Map();
+    for (const l of links) {
+      if (l.s !== fi && l.t !== fi) continue;
+      const o = l.s === fi ? l.t : l.s;
+      if (!rel.has(o)) rel.set(o, []);
+      rel.get(o).push({ type: words(l.type), out: l.s === fi });
+    }
+    const nb = [...rel.keys()].sort((a, b) => {
+      const ka = rel.get(a)[0].type, kb = rel.get(b)[0].type;
+      return ka < kb ? -1 : ka > kb ? 1 : nodes[a].label.localeCompare(nodes[b].label);
+    });
+    const m = new Map([[fi, [W / 2, H / 2]]]), k = nb.length, two = k > 18;
+    nb.forEach((j, i) => {
+      const a = -Math.PI / 2 + i * 2 * Math.PI / Math.max(k, 1), rr = Math.min(W * 0.36, H * 0.38) * (two && i % 2 ? 0.68 : 1);
+      m.set(j, [W / 2 + Math.cos(a) * rr * (W > H ? 1.25 : 1), H / 2 + Math.sin(a) * rr]);
+    });
+    return m;
+  };
+  const snapshot = () => new Map(nodes.map((n, i) => [i, [n.dx ?? n.sx, n.dy ?? n.sy, n.da ?? 1]]));
+  const bar = document.createElement('div'); bar.className = 'cl-focusbar'; wrap.appendChild(bar);
+  const showBar = () => {
+    bar.replaceChildren();
+    if (mode !== 'focus') { bar.style.display = 'none'; return; }
+    const n = nodes[fidx];
+    const name = document.createElement('span'); name.className = 'nm'; name.textContent = n.label.toLowerCase();
+    const info = document.createElement('span'); info.className = 'in';
+    info.textContent = `${words(n.kind === 'entity' ? 'asset' : n.kind)} · ${rel.size} relationship${rel.size === 1 ? '' : 's'}`;
+    const back = document.createElement('button'); back.textContent = 'back to 3d'; back.onclick = () => unfocus();
+    bar.append(name, info, back); bar.style.display = 'flex';
+  };
+  const focus = (i, animate = true) => {
+    from = animate ? snapshot() : null; t0 = performance.now();
+    mode = 'focus'; fidx = i; lay = layout(i); keep.focus = nodes[i].id; hover = null; showBar(); dirty = true;
+  };
+  const unfocus = () => {
+    if (mode !== 'focus') return;
+    from = snapshot(); t0 = performance.now(); mode = '3d'; fidx = -1; keep.focus = null; showBar(); dirty = true;
+    setTriggerValue('select', '-');  // '-': nothing selected any more
+  };
+  const moving = () => from && performance.now() - t0 < T;
+
   // ---- drawing (far to near, so nearer nodes cover what is behind them) ----
+  const arrow = (x1, y1, x2, y2, back) => {  // a small head at (x2, y2), set back from the node's edge
+    const a = Math.atan2(y2 - y1, x2 - x1), ex = x2 - Math.cos(a) * back, ey = y2 - Math.sin(a) * back;
+    ctx.beginPath(); ctx.moveTo(ex, ey);
+    ctx.lineTo(ex - Math.cos(a - 0.42) * 7, ey - Math.sin(a - 0.42) * 7);
+    ctx.lineTo(ex - Math.cos(a + 0.42) * 7, ey - Math.sin(a + 0.42) * 7);
+    ctx.closePath(); ctx.fill();
+  };
   const draw = () => {
     if (!wrap.isConnected || !wrap.clientWidth) return;  // hidden tab: nothing to paint
     project();
+    const e = from ? ease(Math.min(1, (performance.now() - t0) / T)) : 1, flat = mode === 'focus';
+    for (const [i, n] of nodes.entries()) {  // where each node is drawn: its 3D projection, its focus place, or in between
+      const tg = flat ? (lay.get(i) || [n.sx, n.sy]) : [n.sx, n.sy], ta = flat ? (lay.has(i) ? 1 : 0) : 1;
+      const f0 = from ? from.get(i) : null;
+      n.dx = f0 ? f0[0] + (tg[0] - f0[0]) * e : tg[0]; n.dy = f0 ? f0[1] + (tg[1] - f0[1]) * e : tg[1];
+      n.da = f0 ? f0[2] + (ta - f0[2]) * e : ta;
+      const rf = flat ? (i === fidx ? Math.max(9, n.r * 1.6) : Math.max(4, n.r * 1.15)) : n.rs;
+      n.dr = f0 ? n.rs + (rf - n.rs) * (flat ? e : 1 - e) : rf;
+      n.df = flat ? 1 - (1 - n.fade) * (1 - e) : n.fade;
+    }
+    if (e >= 1) from = null;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.globalAlpha = 1; ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
-    const fi = hover ? idx.get(hover.id) : -1;
+    const fi = flat ? fidx : (hover ? idx.get(hover.id) : -1);
+    const hv = hover ? idx.get(hover.id) : -1;
     ctx.setLineDash([]);
     for (const l of links) {
-      const a = nodes[l.s], b = nodes[l.t], on = fi < 0 || l.s === fi || l.t === fi, fade = (a.fade + b.fade) / 2;
-      const kind = l.type === 'kind_of';
-      ctx.globalAlpha = fade * (fi < 0 ? (kind ? 0.55 : 0.26) : (on ? 0.9 : 0.04));
-      ctx.strokeStyle = (kind || (fi >= 0 && on)) ? C.accent : C.ink;
-      ctx.lineWidth = (fi >= 0 && on) ? 1.4 : (kind ? 1.1 : 0.7);
-      ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
+      const a = nodes[l.s], b = nodes[l.t], vis = Math.min(a.da, b.da);
+      if (vis <= 0.01) continue;
+      const touches = l.s === fi || l.t === fi, kind = l.type === 'kind_of';
+      if (flat && touches) continue;  // drawn below, named
+      const fade = (a.df + b.df) / 2;
+      ctx.globalAlpha = vis * fade * (flat ? 0.16 : fi < 0 ? (kind ? 0.55 : 0.26) : (touches ? 0.9 : 0.04));
+      ctx.strokeStyle = (kind || (fi >= 0 && touches)) ? C.accent : C.ink;
+      ctx.lineWidth = (!flat && fi >= 0 && touches) ? 1.4 : (kind ? 1.1 : 0.7);
+      ctx.beginPath(); ctx.moveTo(a.dx, a.dy); ctx.lineTo(b.dx, b.dy); ctx.stroke();
     }
-    const order = nodes.map((n, i) => i).sort((i, j) => nodes[j].sz - nodes[i].sz);
+    if (fidx >= 0) {  // the focused node's relationships: a line each, an arrow, a name
+      const f = nodes[fidx];
+      for (const [j, rs] of rel) {
+        const o = nodes[j], on = hv < 0 || hv === j || hv === fidx;
+        ctx.globalAlpha = Math.min(f.da, o.da) * (on ? 1 : 0.25);
+        ctx.strokeStyle = C.accent; ctx.fillStyle = C.accent; ctx.lineWidth = on && hv === j ? 1.6 : 1.1;
+        ctx.beginPath(); ctx.moveTo(f.dx, f.dy); ctx.lineTo(o.dx, o.dy); ctx.stroke();
+        if (rs.some(r => r.out)) arrow(f.dx, f.dy, o.dx, o.dy, o.dr + 2);
+        if (rs.some(r => !r.out)) arrow(o.dx, o.dy, f.dx, f.dy, f.dr + 2);
+        const text = [...new Set(rs.map(r => r.type))].join(' · ');
+        const mx = f.dx + (o.dx - f.dx) * 0.55, my = f.dy + (o.dy - f.dy) * 0.55;
+        ctx.font = '10.5px "Inter Tight", Inter, "Segoe UI", sans-serif';
+        const w = ctx.measureText(text).width;
+        ctx.globalAlpha = Math.min(f.da, o.da) * (on ? 1 : 0.35);
+        ctx.fillStyle = C.bg; ctx.fillRect(mx - w / 2 - 4, my - 8, w + 8, 15);
+        ctx.fillStyle = C.accent; ctx.fillText(text, mx - w / 2, my + 3.5);
+      }
+    }
+    const order = nodes.map((n, i) => i).sort((i, j) => flat ? (i === fidx) - (j === fidx) : nodes[j].sz - nodes[i].sz);
     for (const i of order) {
-      const n = nodes[i], on = fi < 0 || i === fi || nodes[fi].nb.has(i), r = n.rs;
-      ctx.globalAlpha = n.fade * (on ? 1 : 0.1);
+      const n = nodes[i];
+      if (n.da <= 0.01) continue;
+      const on = flat ? true : (fi < 0 || i === fi || nodes[fi].nb.has(i)), r = n.dr;
+      ctx.globalAlpha = n.da * n.df * (on ? 1 : 0.1);
       ctx.setLineDash([]);
-      ctx.beginPath(); ctx.arc(n.sx, n.sy, r, 0, 6.283);
-      if (n.kind === 'category') {  // a general category: the hub its kinds hang from, a rose disc in a soft glow
-        const g = ctx.createRadialGradient(n.sx, n.sy, r * 0.6, n.sx, n.sy, r * 2.8);
+      ctx.beginPath(); ctx.arc(n.dx, n.dy, r, 0, 6.283);
+      if (n.kind === 'category') {  // a general category: the hub its kinds hang from, a disc in a soft glow
+        const g = ctx.createRadialGradient(n.dx, n.dy, r * 0.6, n.dx, n.dy, r * 2.8);
         g.addColorStop(0, C.glow); g.addColorStop(1, C.glow0);
-        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(n.sx, n.sy, r * 2.8, 0, 6.283); ctx.fill();
-        ctx.beginPath(); ctx.arc(n.sx, n.sy, r, 0, 6.283); ctx.fillStyle = C.accent; ctx.fill();
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(n.dx, n.dy, r * 2.8, 0, 6.283); ctx.fill();
+        ctx.beginPath(); ctx.arc(n.dx, n.dy, r, 0, 6.283); ctx.fillStyle = C.accent; ctx.fill();
       } else if (n.kind === 'entity') {
         ctx.fillStyle = C.accent; ctx.fill();
-        if (n.shared > 1) { ctx.beginPath(); ctx.arc(n.sx, n.sy, r + 3.5, 0, 6.283); ctx.strokeStyle = C.accent; ctx.lineWidth = 1; ctx.stroke(); }
+        if (n.shared > 1) { ctx.beginPath(); ctx.arc(n.dx, n.dy, r + 3.5, 0, 6.283); ctx.strokeStyle = C.accent; ctx.lineWidth = 1; ctx.stroke(); }
       } else if (n.kind === 'rulebook') { ctx.fillStyle = C.bg; ctx.fill(); ctx.strokeStyle = C.ink; ctx.lineWidth = 1.6; ctx.stroke(); }
       else if (n.certainty === 'inferred') { ctx.fillStyle = C.bg; ctx.fill(); ctx.setLineDash([2, 2]); ctx.strokeStyle = C.accent; ctx.lineWidth = 1.2; ctx.stroke(); }
       else if (n.certainty === 'suggested') { ctx.fillStyle = C.bg; ctx.fill(); ctx.strokeStyle = C.accent; ctx.lineWidth = 1.4; ctx.stroke(); }
       else { ctx.globalAlpha *= (n.certainty === 'stated' ? 0.7 : 1); ctx.fillStyle = C.ink; ctx.fill(); }
-      if (big(n) || nodes.length <= 60 || zoom * n.sf > 1.4 || (fi >= 0 && on)) {  // small graphs: every label
-        ctx.globalAlpha = n.fade * (on ? (big(n) ? 1 : 0.85) : 0.1);
-        ctx.fillStyle = big(n) ? C.ink : C.dim;
-        ctx.font = `${n.kind === 'category' ? '500 13' : big(n) ? '12' : '10.5'}px "Inter Tight", Inter, "Segoe UI", sans-serif`;
-        ctx.fillText(n.label.toLowerCase(), n.sx + r + 4, n.sy + 4);
+      if (flat || big(n) || nodes.length <= 60 || zoom * n.sf > 1.4 || (fi >= 0 && on)) {  // small graphs: every label
+        const centre = flat && i === fidx, left = flat && !centre && n.dx < W / 2 - 4;
+        ctx.globalAlpha = n.da * n.df * (on ? (big(n) || flat ? 1 : 0.85) : 0.1);
+        ctx.fillStyle = big(n) || flat ? C.ink : C.dim;
+        ctx.font = `${centre ? '500 15' : n.kind === 'category' ? '500 13' : big(n) ? '12' : flat ? '11.5' : '10.5'}px "Inter Tight", Inter, "Segoe UI", sans-serif`;
+        const text = n.label.toLowerCase(), w = ctx.measureText(text).width;
+        if (centre) {  // on a paper-coloured band, so the lines under it do not cross the name
+          const a0 = ctx.globalAlpha, fs = ctx.fillStyle;
+          ctx.fillStyle = C.bg; ctx.fillRect(n.dx - w / 2 - 5, n.dy + r + 4, w + 10, 18);
+          ctx.globalAlpha = a0; ctx.fillStyle = fs; ctx.fillText(text, n.dx - w / 2, n.dy + r + 17);
+        }
+        else ctx.fillText(text, left ? n.dx - r - 5 - w : n.dx + r + 4, n.dy + 4);
       }
     }
   };
 
   const loop = () => {
-    const spin = auto && !hover && !drag && !turn && !pan;
+    const spin = auto && mode === '3d' && !hover && !drag && !turn && !pan;
     if (spin) yaw += 0.0018;
     if (alpha > 0.02 || drag) tick();
-    if (spin || alpha > 0.02 || drag || dirty) { draw(); dirty = false; }
+    if (spin || alpha > 0.02 || drag || dirty || moving()) { draw(); dirty = false; }
+    keep.cam = [yaw, pitch, zoom, tx, ty, auto];
     raf = requestAnimationFrame(loop);
   };
 
-  // ---- interaction: drag background to turn, shift- or right-drag to pan, drag a node to move it ----
+  // ---- interaction: drag background to turn, shift- or right-drag to pan, drag a node to move it; click to focus ----
   const at = (ev) => { const r = canvas.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; };
   const pick = (ev) => {
     const [mx, my] = at(ev);
     let best = null;
     for (const n of nodes) {
-      if (n.sx === undefined) continue;
-      if (Math.hypot(n.sx - mx, n.sy - my) < n.rs + 5 && (!best || n.sz < best.sz)) best = n;  // the nearest one wins
+      if (n.dx === undefined || (n.da ?? 1) < 0.5) continue;
+      if (Math.hypot(n.dx - mx, n.dy - my) < (n.dr ?? n.rs) + 5 && (!best || mode === 'focus' || n.sz < best.sz)) best = n;
     }
     return best;
   };
@@ -389,6 +507,7 @@ export default function(component) {
   canvas.oncontextmenu = (ev) => ev.preventDefault();
   canvas.onmousedown = (ev) => {
     moved = false;
+    if (mode === 'focus') return;  // the flat map stays put; a click refocuses or goes back
     const n = ev.button === 0 && !ev.shiftKey ? pick(ev) : null;
     if (n) { drag = n; dragZ = n.sz; alpha = Math.max(alpha, 0.3); }
     else if (ev.button === 2 || ev.shiftKey) pan = [ev.clientX - tx, ev.clientY - ty];
@@ -404,25 +523,36 @@ export default function(component) {
     }
     if (pan) { tx = ev.clientX - pan[0]; ty = ev.clientY - pan[1]; moved = true; dirty = true; return; }
     const n = pick(ev);
-    if (n !== hover) { hover = n; canvas.style.cursor = n ? 'pointer' : 'grab'; dirty = true; }
+    if (n !== hover) { hover = n; canvas.style.cursor = n ? 'pointer' : (mode === 'focus' ? 'default' : 'grab'); dirty = true; }
   };
   canvas.onmouseup = (ev) => {
-    if (!moved) { const n = pick(ev); if (n) setTriggerValue('select', n.id); }
-    drag = null; turn = null; pan = null; canvas.style.cursor = hover ? 'pointer' : 'grab';
+    if (!moved) {
+      const n = pick(ev);
+      if (n) { const i = idx.get(n.id); if (i !== fidx) focus(i); setTriggerValue('select', n.id); }
+      else if (mode === 'focus') unfocus();
+    }
+    drag = null; turn = null; pan = null; canvas.style.cursor = hover ? 'pointer' : (mode === 'focus' ? 'default' : 'grab');
   };
   canvas.onmouseleave = () => { drag = null; turn = null; pan = null; if (hover) { hover = null; dirty = true; } };
   canvas.onwheel = (ev) => {
+    if (mode === 'focus') return;
     ev.preventDefault();
     const [mx, my] = at(ev), f = Math.exp(-ev.deltaY * 0.0015), nk = Math.min(8, Math.max(0.2, zoom * f));
     tx = mx - W / 2 - (mx - W / 2 - tx) * nk / zoom; ty = my - H / 2 - (my - H / 2 - ty) * nk / zoom; zoom = nk; dirty = true;
   };
-  canvas.ondblclick = () => { yaw = YAW; pitch = PITCH; fit(); auto = !still; dirty = true; };
+  canvas.ondblclick = () => { if (mode === 'focus') { unfocus(); return; } yaw = YAW; pitch = PITCH; fit(); auto = !still; dirty = true; };
+  const onkey = (ev) => { if (ev.key === 'Escape' && mode === 'focus' && wrap.isConnected) unfocus(); };
+  window.addEventListener('keydown', onkey);
 
+  // back where it was before the rerun: same camera, same focus, no animation
+  if (keep.cam) [yaw, pitch, zoom, tx, ty, auto] = keep.cam;
+  if (keep.focus && idx.has(keep.focus)) focus(idx.get(keep.focus), false); else showBar();
   draw(); raf = requestAnimationFrame(loop);
-  const ro = new ResizeObserver(() => { resize(); dirty = true; });
+  const ro = new ResizeObserver(() => { resize(); if (mode === 'focus') lay = layout(fidx); dirty = true; });
   ro.observe(wrap);
-  canvas.__clNodes = () => { project(); return nodes.map(n => ({ id: n.id, kind: n.kind, x: n.sx, y: n.sy })); };
-  parentElement.__clStop = () => { cancelAnimationFrame(raf); ro.disconnect(); };
+  canvas.__clNodes = () => { project(); draw(); return nodes.map(n => ({ id: n.id, kind: n.kind, x: n.dx ?? n.sx, y: n.dy ?? n.sy, shown: (n.da ?? 1) > 0.5 })); };
+  canvas.__clFocus = () => (mode === 'focus' ? nodes[fidx].id : null);
+  parentElement.__clStop = () => { cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener('keydown', onkey); };
   return parentElement.__clStop;
 }
 """

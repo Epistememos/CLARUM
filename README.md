@@ -8,7 +8,8 @@ CLARUM turns an expert's knowledge of one workflow into:
 4. a regression test suite validated by the expert,
 5. a shared ontology of the business assets each rulebook talks about, so different rulebooks connect through the same asset,
 6. a message template per result (who to tell, and what), so running a spreadsheet gives each row its result and
-   the email that follows it.
+   the email that follows it,
+7. a deployment: one checked, tested version of the code frozen behind a local HTTP API.
 
 ## Why I built this
 
@@ -82,6 +83,8 @@ clarum/
   export.py    PDF, Obsidian vaults (rulebook + shared ontology), code, tests, zip
   guard.py     PII masking, verbatim-quote check
   storage.py   JSON sessions (pause / resume)
+  deploy.py    freeze a checked, tested version; live version, going back, request log
+  serve.py     local HTTP API for deployed workflows (standard library only)
   ui_components.py  Claude-style sidebar (recents, search, settings, budget), Obsidian-style force graph (inline JS)
 app.py         Streamlit test UI
 ```
@@ -96,6 +99,14 @@ saves it; only saved templates are used. Placeholders such as `{amount}` or `{re
 are filled by code, never by a model at run time, and an unknown placeholder is refused. Running a file in the
 Code tab then lists the message for every row and adds it to the downloaded CSV. Nothing is sent yet: a "send"
 step (Gmail or Outlook, through their API or an MCP server, with a person confirming each batch) is next.
+
+Deploying: the *workflows* page (in the sidebar) lists every workflow with its phase, version, checks, approved
+tests and deployed version. *Deploy* freezes the current version (its compiled code, the rulebook it came from,
+and a manifest with the code's sha256), but only when the code compiles, nothing blocks in the checklist and every
+approved regression test passes. Earlier versions are kept, so going back is one click. *Start api* runs
+`python -m clarum.serve` on port 8600, listening on this computer only: `GET /workflows` lists what is live,
+`POST /workflows/<id>/run` takes one record (or `{"records": [...]}`) and returns the outcome, the reason, the
+computed values and the message to send. No model runs at request time, and every request is logged.
 
 Screenshots and a tour of every screen: [docs/screenshots](docs/screenshots/README.md).
 

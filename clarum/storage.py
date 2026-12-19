@@ -34,3 +34,27 @@ def list_sessions() -> list[dict]:
             continue
         out.append({"id": s.id, "title": display_title(s), "phase": s.phase, "modified": p.stat().st_mtime})
     return out
+
+
+def usage() -> dict:
+    """Totals over every saved workflow, for the home page."""
+    out = {"workflows": 0, "done": 0, "rules": 0, "answers": 0, "tests": 0, "spent": 0.0, "calls": 0}
+    if not SESSIONS_DIR.exists():
+        return out
+    for p in SESSIONS_DIR.glob("*.json"):
+        try:
+            s = load(p.stem)
+        except Exception:
+            continue
+        out["workflows"] += 1
+        out["done"] += s.phase == "complete"
+        out["rules"] += sum(len(d.rules) for d in s.workflow.decisions)
+        out["answers"] += sum(1 for m in s.transcript if m.role == "expert")
+        out["tests"] += len(s.workflow.tests)
+        out["spent"] += s.ledger.total
+        out["calls"] += len(s.ledger.calls)
+    return out
+
+
+def delete(session_id: str) -> None:
+    (SESSIONS_DIR / f"{session_id}.json").unlink(missing_ok=True)

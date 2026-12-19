@@ -21,6 +21,26 @@ art: trailing ivy and a flame lily.
 
 ---
 
+## Home
+
+![home](00_home.png)
+
+The page the app opens on (and the one you return to by clicking the name in the sidebar). No tabs:
+- **A poem**, *mimesis*, written for Clarum: how imitation drives the world, from a child learning a word to the
+  habit that becomes a rule. The last stanza, in blue, is what Clarum does: it writes the habit down.
+- **Usage**: totals over every saved workflow: rulebooks (and how many are done), rules, answers from experts,
+  approved regression tests, assets shared between rulebooks, and money spent with the number of model calls.
+
+![home graph](00_home_graph.png)
+
+- **All rulebooks**: the shared ontology. Click a node to focus it, as in the graph tab (screenshot 5): for a
+  rulebook, the assets it maps to, and an *open this rulebook* button under the graph; for an asset, what it is
+  and which rulebooks use it. Rulebooks not yet mapped to the ontology are counted but not drawn.
+- The budget row at the bottom of the sidebar shows the total spent across all workflows. Settings opened here
+  apply to the next workflow you start.
+
+---
+
 ## 1. Starting a new workflow
 
 ![new workflow](01_new_workflow.png)
@@ -126,9 +146,16 @@ How to read and use it:
 - **Small dark dots** are rulebook elements: black = confirmed, grey = stated, dashed blue = inferred, blue
   ring = suggested.
 - **Lines** show what each element uses and which asset it is about.
-- Like Obsidian: **drag** nodes, **scroll** to zoom, **hover** to highlight a node's neighbours,
-  **double-click** to re-centre. **Click** a node for details, shown in a black card under the graph: for an
-  asset, its description, other names, the rulebooks that use it, and the elements of this rulebook mapped to it.
+- Like Obsidian: **drag** to turn the graph, drag a node to move it, **scroll** to zoom, **hover** to highlight a
+  node's neighbours, **double-click** to re-centre.
+- **Click a node to focus it** (the screenshot shows *expense report* focused). The graph turns into a flat map:
+  the node in the middle, everything it connects to in a ring around it, the same relationship side by side. Each
+  line is **named by its relationship** (*attribute of*, *describes*, *concerns*, *applies to*, *uses*, *kind
+  of*, *maps to*, or a relation between assets such as *includes* or *supported by*), with an arrow showing its
+  direction. Faint grey lines show how the neighbours connect to each other. Click a neighbour to move the focus
+  to it; **Escape**, a click on empty space, a double-click or **back to 3d** returns to the 3D view.
+- The focused node's details are in a black card under the graph: for an asset, its description, other names,
+  the rulebooks that use it, and the elements of this rulebook mapped to it.
 - **map to ontology / re-map**: one small model call. It proposes the mapping, reusing assets that other
   rulebooks already defined. Code then validates it: asset ids must be valid, links must point to real elements,
   existing assets are never duplicated, and re-mapping replaces the rulebook's old links. The mapping never
@@ -229,7 +256,30 @@ After *export*, a panel appears above the menu with:
 
 ---
 
-## 12. A real interview (live model)
+## 12. Workflows: manage and deploy
+
+![workflows](12_workflows.png)
+
+Opened from **workflows** in the sidebar. One row per workflow: phase, rulebook version and rules, checklist
+(*clear* or how many items block), approved tests, deployed version and the number of requests it answered.
+- **deploy vN** freezes the current version: its compiled code, the rulebook it came from, and a manifest (when,
+  how many tests passed, the code's sha256). It is greyed out until the code compiles, nothing blocks and every
+  approved regression test passes; hovering it says why (and for a workflow in testing or done, a line under the
+  row names the first reason). Here
+  the two finished workflows can be deployed; the two still in *clarify* cannot.
+- **···**: open the workflow, make an earlier version live again, stop answering, or delete the workflow (only
+  once it no longer answers).
+- **start api / stop api**: the local API (`python -m clarum.serve`, port 8600, this computer only). Each request
+  reads which version is live, so deploying or going back needs no restart.
+- **Live endpoints**, for each deployed workflow: when it was deployed, a ready-to-run request (curl and
+  PowerShell) built from its first approved test, and its latest requests. The answer carries the outcome, the
+  reason, the computed values, and the message to send when a template is saved. No model runs at request time.
+
+A deployed workflow shows **live vN** in its header and in the sidebar.
+
+---
+
+## 13. A real interview (live model)
 
 An actual session run against the API, with Haiku 5.5 as the interviewer: an **IT department annual expense
 audit (FY2026)**. It had 92 messages, 31 versions of the rulebook and 14 approved regression tests, and cost

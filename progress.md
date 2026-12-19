@@ -128,6 +128,22 @@ Not committed yet:
   actions (right-click still works), and a budget row fixed at the bottom (a ring for the share spent, the cost,
   the model and effort). Settings moved from the sidebar into a window. Screenshots retaken, one added for the
   settings window.
+- Home page: the app now opens on a poem, *mimesis* (written for Clarum), usage totals over every workflow
+  (rulebooks, rules, expert answers, approved tests, shared assets, spend), and the graph of all rulebooks. No
+  tabs. Clicking the name in the sidebar comes back home. Settings chosen at home carry into the next new
+  workflow.
+- Graph focus: clicking a node turns the 3D graph into a flat map with that node in the middle and its neighbours
+  in a ring, each line named by its relationship with an arrow for its direction. Click a neighbour to move on;
+  Escape, empty space, a double-click or "back to 3d" returns. The focus survives the rerun each click causes.
+  On the home page a focused rulebook gets an "open this rulebook" button.
+- Workflows page (sidebar, under search): every workflow with its phase, version, checks, approved tests, deployed
+  version and requests. Deploy freezes one version (code, rulebook, manifest with sha256) only when it compiles,
+  nothing blocks and every approved regression test passes; earlier versions stay, so going back is one click.
+  A local API (`python -m clarum.serve`, standard library, port 8600, this computer only) answers
+  `POST /workflows/<id>/run` with the live version and logs each request. Start and stop it from the page.
+  Workflows can be deleted there too (only when not live). The address now follows the page, so a reload stays
+  on it. 6 new tests (48 in all), and a browser run end to end on a throwaway copy: deploy, real requests, stop,
+  delete.
 
 ## Open issues
 

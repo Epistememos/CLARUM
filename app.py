@@ -9,7 +9,7 @@ import re
 import pandas as pd
 import streamlit as st
 
-from clarum import art, compiler, engine, export, messages, ontology, storage, testing
+from clarum import art, compiler, deploy, engine, export, messages, ontology, storage, testing
 from clarum.config import PRICES, ROOT
 from clarum.ir import CERTAINTY_HELP
 from clarum.llm import BudgetExceeded, LLMError
@@ -93,7 +93,8 @@ p.cl-section {{ font-size: .72rem !important; font-weight: 500; letter-spacing: 
 [data-testid="stBaseButton-secondary"], [data-testid="stBaseButton-secondaryFormSubmit"] {{ background: #DEDDD8 !important; color: #000 !important; }}
 [data-testid="stBaseButton-secondary"]:hover, [data-testid="stBaseButton-secondaryFormSubmit"]:hover {{ background: #000 !important; }}
 [data-testid="stBaseButton-secondary"]:hover *, [data-testid="stBaseButton-secondaryFormSubmit"]:hover * {{ color: #fff !important; }}
-[data-testid="stBaseButton-secondary"]:disabled {{ background: {PANEL} !important; }}
+[data-testid="stBaseButton-secondary"]:disabled, [data-testid="stBaseButton-primary"]:disabled {{ background: #E9E8E4 !important; }}
+[data-testid="stBaseButton-secondary"]:disabled *, [data-testid="stBaseButton-primary"]:disabled * {{ color: #A9A8A3 !important; }}
 
 /* inputs: white fields, hairline border, square corners */
 [data-baseweb="input"], [data-baseweb="textarea"], [data-baseweb="select"] > div {{ background: #fff !important; border-radius: 3px !important; }}
@@ -126,6 +127,7 @@ p.cl-section {{ font-size: .72rem !important; font-weight: 500; letter-spacing: 
   padding: .05em .3em; border-radius: 2px; }}
 [data-testid="stMarkdownContainer"] blockquote {{ border-left: 2px solid {ACCENT}; margin: .3rem 0; padding: .1rem 0 .1rem .7rem; color: {DIM}; }}
 [data-testid="stCode"] pre, [data-testid="stCode"] code {{ font-family: {MONO} !important; font-size: .78rem !important; }}
+[data-testid="stCode"] * {{ text-transform: none !important; }}  /* code is shown exactly as it runs */
 
 /* chat as a terminal transcript: > prompt, dots for replies, thoughts and actions, ⎿ results in mono */
 .cc-log {{ font-size: .88rem; }}
@@ -175,6 +177,37 @@ p.cl-section {{ font-size: .72rem !important; font-weight: 500; letter-spacing: 
 .cl-card code {{ background: transparent !important; color: {SOFT} !important; font-family: {MONO} !important; }}
 .cl-card-title {{ font-size: 1.05rem; font-weight: 500; letter-spacing: -.02em; display: block; margin-bottom: .25rem; }}
 .cl-card-title code {{ font-size: .68rem; margin-left: .3rem; color: {SOFT} !important; }}
+
+/* home: the poem set large and tight, then usage tiles (black, a blue square in the corner) */
+.cl-poem p {{ font-size: 1.12rem !important; font-weight: 400; letter-spacing: -.012em; line-height: 1.5 !important; color: #3A3934;
+  margin: 0 0 .9rem 0 !important; }}
+.cl-poem p.blue {{ color: {ACCENT}; margin-bottom: 0 !important; }}
+.cl-tiles {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .6rem; margin-bottom: .4rem; }}
+.cl-tile {{ position: relative; background: {CARD}; color: #F7F7F7; padding: .55rem .7rem .65rem .7rem; min-height: 5.6rem;
+  display: flex; flex-direction: column; justify-content: space-between; }}
+.cl-tile::after {{ content: ""; position: absolute; right: 0; bottom: 0; width: .65rem; height: .65rem; background: {ACCENT}; }}
+.cl-tile .num {{ font-size: 2.5rem; font-weight: 500; letter-spacing: -.055em; line-height: 1; color: #fff; }}
+.cl-tile .cap {{ font-size: .78rem; line-height: 1.25; color: #D9D8D3; padding-right: .8rem; }}
+
+/* workflows page */
+.cl-lede {{ color: {ACCENT}; font-size: 1rem; letter-spacing: -.012em; line-height: 1.4; margin: .35rem 0 .2rem 0; max-width: 46rem; }}
+.cl-flash {{ border-left: 2px solid {ACCENT}; background: #ECECFA; padding: .35rem .7rem; font-size: .86rem; }}
+.st-key-cl_api {{ background: {PANEL}; border-left: 2px solid #000; padding: .35rem .7rem; margin-top: .4rem; }}
+.st-key-cl_api p {{ font-size: .86rem; }}
+.cl-dot {{ display: inline-block; width: .5rem; height: .5rem; border-radius: 50%; background: {GREY}; margin-right: .45rem; }}
+.cl-dot.on {{ background: {ACCENT}; box-shadow: 0 0 0 3px rgba(34,31,195,.15); }}
+.cl-th {{ font-size: .66rem; font-weight: 500; color: {DIM}; text-transform: uppercase !important; letter-spacing: .01em;
+  border-bottom: 1px solid {INK}; padding-bottom: .2rem; }}
+[class*="st-key-row_"] {{ border-bottom: 1px solid {LINE}; padding: .15rem 0 .25rem 0; }}
+[class*="st-key-row_"] p {{ font-size: .84rem; }}
+.cl-blue {{ color: {ACCENT}; }}
+.cl-why {{ font-size: .76rem; color: {DIM}; }}
+[data-testid="stBaseButton-tertiary"] {{ padding: 0 !important; min-height: 0 !important; justify-content: flex-start !important; }}
+[data-testid="stBaseButton-tertiary"] p {{ font-size: .88rem !important; color: {INK}; text-align: left; }}
+[data-testid="stBaseButton-tertiary"]:hover p {{ color: {ACCENT} !important; }}
+.cl-steps .live {{ color: {ACCENT}; margin-left: .4rem; }}
+.cl-steps .live::before {{ content: ""; display: inline-block; width: .5rem; height: .5rem; border-radius: 50%;
+  background: {ACCENT}; box-shadow: 0 0 0 3px rgba(34,31,195,.15); margin-right: .35rem; vertical-align: .02rem; }}
 
 /* sidebar: one component fills it (brand row, menu, recents, budget row). Streamlit's own header is hidden;
    the panel icon in the brand row presses its collapse button. */
@@ -241,8 +274,8 @@ def table(df: pd.DataFrame) -> None:
 
 def recent_items(sessions: list[dict]) -> list[dict]:
     """The sidebar's recents: most recently active first (storage already sorts them)."""
-    return [{"id": x["id"], "title": x["title"], "phase": PHASE_LABEL[x["phase"]], "complete": x["phase"] == "complete"}
-            for x in sessions]
+    return [{"id": x["id"], "title": x["title"], "phase": PHASE_LABEL[x["phase"]], "complete": x["phase"] == "complete",
+             "live": deploy.live_version(x["id"])} for x in sessions]
 
 
 def open_session(session_id: str) -> engine.Session:
@@ -283,12 +316,74 @@ def map_ontology(s: engine.Session) -> None:
     s.say(msg, "system")
 
 
+# ---- graph helpers ---------------------------------------------------------------------------
+
+def graph_details(sel: str, s: engine.Session, o: ontology.Ontology, titles: dict[str, str], can_open: bool = False) -> None:
+    if sel.startswith("entity:"):
+        eid = sel.split(":", 1)[1]
+        ent = o.entities.get(eid)
+        if not ent:
+            return
+        cat = o.is_category(eid)
+        books = o.rulebooks_under(eid) if cat else o.rulebooks_for(eid)
+        lines = [ent.description]
+        if ent.aliases:
+            lines.append("also called: " + ", ".join(ent.aliases))
+        if ent.kind_of in o.entities:
+            lines.append(f"a kind of: {o.entities[ent.kind_of].name}")
+        if cat:
+            lines.append("kinds: " + ", ".join(o.entities[k].name for k in o.kinds(eid) if k in o.in_use()))
+        lines.append(f"used by {len(books)} rulebook(s){' through its kinds' if cat else ''}: "
+                     + ", ".join(titles.get(k, v) for k, v in books.items()))
+        mine = [l for l in o.links_for(s.id) if l.entity_id == eid]
+        if mine:
+            lines.append("in this rulebook: " + ", ".join(f"`{l.element_id}` ({l.role.replace('_', ' ')})" for l in mine))
+        head = f"<span class='cl-card-title'>{html.escape(ent.name)} <code>{'category' if cat else 'asset'}</code></span>"
+        st.markdown("<div class='cl-card'>" + head + "<br>".join(md_html(x) for x in lines if x) + "</div>", unsafe_allow_html=True)
+    elif sel.startswith("rulebook:"):
+        sid = sel.split(":", 1)[1]
+        ents = sorted({l.entity_id for l in o.links if l.session_id == sid})
+        st.markdown(f"<div class='cl-card'><span class='cl-card-title'>{html.escape(titles.get(sid, sid))} <code>rulebook</code></span>"
+                    f"maps to: {html.escape(', '.join(ents))}</div>", unsafe_allow_html=True)
+        if can_open and sid in titles and st.button("open this rulebook", type="primary", key=f"open_{sid}"):
+            open_session(sid)
+            show_workflow()
+            st.rerun()
+    else:
+        found = s.workflow.find(sel.removeprefix("outcome_")) or s.workflow.find(sel)
+        if not found:
+            return
+        kind, e = found
+        ents = [f"{l.entity_id} ({l.role.replace('_', ' ')})" for l in o.links_for(s.id) if l.element_id == e.id]
+        lines = [f"{e.certainty}", e.description or getattr(e, "explanation", "") or getattr(e, "question", "")]
+        if e.source.quote:
+            lines.append(f"source ({e.source.origin}): “{e.source.quote}”")
+        if ents:
+            lines.append("about: " + ", ".join(ents))
+        head = f"<span class='cl-card-title'>{html.escape(e.id)} <code>{kind}</code></span>"
+        st.markdown("<div class='cl-card'>" + head + "<br>".join(md_html(x) for x in lines if x) + "</div>", unsafe_allow_html=True)
+
+
 # ---- sidebar ---------------------------------------------------------------------------------
 
 sessions = storage.list_sessions()
 wanted = st.query_params.get("session")  # direct link: ?session=<id>
 if wanted and "session" not in st.session_state and any(x["id"] == wanted for x in sessions):
     st.session_state.session = storage.load(wanted)
+    st.session_state.view = "workflow"
+if "view" not in st.session_state and st.query_params.get("view") == "workflows":
+    st.session_state.view = "manage"
+st.session_state.setdefault("view", "home")  # home: poem, usage, graph | manage: workflows and deploys | workflow
+view = st.session_state.view
+home = view in ("home", "manage")  # no workflow open
+
+
+def show_workflow(new: bool = False) -> None:
+    """Leave home for a workflow. A new one reuses the blank workflow (and the settings chosen on the home page)."""
+    if new and current().transcript:
+        st.session_state.session = engine.Session()
+    st.session_state.view = "workflow"
+    st.session_state.pop("graph_sel", None)
 
 @st.dialog("settings")
 def settings_dialog() -> None:
@@ -311,7 +406,8 @@ def settings_dialog() -> None:
     cfg.use_fallbacks = st.checkbox("Refusal fallback", cfg.use_fallbacks)
     if s.transcript and cfg.model_dump() != before:
         storage.save(s)  # only when a setting really changed: viewing never reorders the list
-    st.caption("these settings belong to the open workflow. a new workflow starts with the defaults.")
+    st.caption("these settings apply to the next workflow you start." if not s.transcript else
+               "these settings belong to the open workflow. a new workflow starts with the defaults.")
     if st.button("done", type="primary"):
         st.rerun()
 
@@ -319,24 +415,274 @@ def settings_dialog() -> None:
 with st.sidebar:
     s = current()
     saved_ids = {x["id"] for x in sessions}
-    spent, budget = s.ledger.total, s.settings.budget_usd
-    foot = {"cost": f"${spent:.3f} of ${budget:.2f}", "share": spent / budget if budget else 1.0,
-            "sub": f"{s.settings.model.removeprefix('claude-')} · {s.settings.effort} effort"}
-    res = session_list(recent_items(sessions), s.id if s.id in saved_ids else None, foot, art.ivy_hanging("46%"))
+    if home:
+        total = storage.usage()
+        foot = {"cost": f"${total['spent']:.3f} spent", "share": 0,
+                "sub": f"across {total['workflows']} workflow{'s' if total['workflows'] != 1 else ''}"}
+    else:
+        spent, budget = s.ledger.total, s.settings.budget_usd
+        foot = {"cost": f"${spent:.3f} of ${budget:.2f}", "share": spent / budget if budget else 1.0,
+                "sub": f"{s.settings.model.removeprefix('claude-')} · {s.settings.effort} effort"}
+    sel = None if home or s.id not in saved_ids else s.id
+    res = session_list(recent_items(sessions), sel, foot, art.ivy_hanging("46%"), view=view)
+    if res.manage:
+        if s.transcript:
+            st.session_state.session = engine.Session()
+        st.session_state.view = "manage"
+        st.rerun()
+    if res.home:
+        if s.transcript:
+            st.session_state.session = engine.Session()
+        st.session_state.view = "home"
+        st.rerun()
     if res.new:
-        st.session_state.session = engine.Session()
-        st.session_state.pop("graph_sel", None)
+        show_workflow(new=True)
         st.rerun()
     if res.open:
         open_session(res.open)
+        show_workflow()
         st.rerun()
     if res.action:
         with st.spinner("working..."):
             run_action(res.action["id"], res.action["action"])
+        show_workflow()
         st.rerun()
     if res.settings:
         settings_dialog()
     s = current()
+
+
+# ---- home --------------------------------------------------------------------------------------
+
+POEM = [  # "mimesis", written for clarum. the last stanza is set in blue.
+    ["the child learns a word by watching a mouth.",
+     "the hand learns a knot by watching a hand.",
+     "the moth puts on the bark, the hoverfly the wasp,",
+     "and half the meadow is pretending to be the other half."],
+    ["we want what we see wanted.",
+     "a thing is worth the eyes upon it;",
+     "a fashion is one wish, copied until it runs,",
+     "a market is a rumour that came to believe itself."],
+    ["every craft is a copy that learned to stand:",
+     "the apprentice at the elbow, the clerk at the ledger,",
+     "the rule that began as one person's habit",
+     "and outlived the person."],
+    ["so we copy with care.",
+     "we write the habit down, word by word,",
+     "until the copy can stand without the hand,",
+     "and the world, still imitating, turns."],
+]
+
+
+def home_page(sessions: list[dict]) -> None:
+    p1, p2 = st.columns([3, 1], vertical_alignment="center")
+    with p1:
+        stanzas = "".join(f"<p class='{'blue' if i == len(POEM) - 1 else ''}'>" + "<br>".join(html.escape(l) for l in lines) + "</p>"
+                          for i, lines in enumerate(POEM))
+        st.markdown(f"<div class='cl-steps'><span class='now'>mimesis</span></div><div class='cl-poem'>{stanzas}</div>",
+                    unsafe_allow_html=True)
+    with p2:
+        show(art.rose_vine("62%"))
+
+    u = storage.usage()
+    o = ontology.load()
+    used = o.in_use()
+    assets = [e for e in used if not o.is_category(e)]
+    shared = [e for e in assets if len(o.rulebooks_for(e)) > 1]
+    tiles = [(u["workflows"], f"rulebooks, {u['done']} done"), (u["rules"], "rules written down"),
+             (u["answers"], "answers from experts"), (u["tests"], "approved regression tests"),
+             (len(shared), f"shared assets, of {len(assets)}"), (f"${u['spent']:.2f}", f"spent over {u['calls']} model calls")]
+    st.markdown("<p class='cl-section'>usage</p><div class='cl-tiles'>"
+                + "".join(f"<div class='cl-tile'><div class='num'>{html.escape(str(n))}</div><div class='cap'>{html.escape(c)}</div></div>"
+                          for n, c in tiles) + "</div>", unsafe_allow_html=True)
+
+    titles = {x["id"]: x["title"] for x in sessions}
+    data = ontology.graph_all(o, titles)
+    st.markdown("<p class='cl-section'>all rulebooks</p>", unsafe_allow_html=True)
+    if not data["nodes"]:
+        st.caption("no rulebook is mapped to the ontology yet. open one, then map it from its graph tab.")
+        return
+    mapped = len({l.session_id for l in o.links})
+    st.markdown(f"<div class='cl-legend'><span class='cl-swatch' style='background:{BG};border:1px solid {INK};margin-left:0'></span>rulebook"
+                f"<span class='cl-swatch' style='background:{ACCENT}'></span>asset"
+                f"<span class='cl-swatch' style='background:{ACCENT};box-shadow:0 0 6px 3px rgba(34,31,195,.3)'></span>category"
+                f" &nbsp;·&nbsp; {len(assets)} assets, {mapped} of {u['workflows']} rulebooks mapped</div>", unsafe_allow_html=True)
+    gres = force_graph(data, height=520, key="graph_home")
+    if gres.select == "-":
+        st.session_state.pop("home_sel", None)
+    elif gres.select:
+        st.session_state.home_sel = gres.select
+    st.caption("click a node to focus it: a flat map of what it connects to, each line named by its relationship. "
+               "click a neighbour to move on; esc, a click on empty space or back to 3d returns. drag to turn, scroll to zoom.")
+    if st.session_state.get("home_sel"):
+        graph_details(st.session_state.home_sel, current(), o, titles, can_open=True)
+
+
+# the address follows the page, so a reload stays where you are
+_want = {"home": {}, "manage": {"view": "workflows"}}.get(view, {"session": s.id} if s.transcript else {})
+if dict(st.query_params) != _want:
+    st.query_params.from_dict(_want)
+
+
+# ---- workflows: manage and deploy -----------------------------------------------------------------
+
+API_PORT = 8600
+
+
+@st.dialog("delete workflow")
+def delete_dialog(sid: str, title: str) -> None:
+    st.markdown(f"delete **{html.escape(title)}**? its rulebook, chat, tests and deployed versions are removed. "
+                "this cannot be undone.")
+    c1, c2 = st.columns(2)
+    if c1.button("delete", type="primary", width="stretch"):
+        storage.delete(sid)
+        deploy.remove(sid)
+        o = ontology.load()
+        o.links = [l for l in o.links if l.session_id != sid]
+        ontology.save(o)
+        if current().id == sid:
+            st.session_state.session = engine.Session()
+        st.session_state.flash = f"deleted {title}."
+        st.rerun()
+    if c2.button("cancel", width="stretch"):
+        st.rerun()
+
+
+def deploy_session(sid: str) -> None:
+    s = storage.load(sid)
+    try:
+        m = deploy.deploy(sid, s.workflow, engine.blocking_issues(s))
+    except deploy.DeployError as e:
+        st.session_state.flash = "not deployed: " + "; ".join(e.problems)
+        return
+    s.say(f"Deployed version {m['version']}: {m['tests_passed']} regression tests passed. "
+          f"It answers at POST /workflows/{sid}/run while the api runs.", "system")
+    storage.save(s)
+    st.session_state.flash = f"{m['name']} v{m['version']} is live."
+
+
+def example_record(wf) -> dict:
+    """A record to try: the first approved test case, otherwise the inputs' examples."""
+    if wf.tests:
+        return dict(wf.tests[0].record)
+    return {i.id: (i.example or (i.allowed_values[0] if i.allowed_values else "")) for i in wf.inputs}
+
+
+def manage_page(sessions: list[dict]) -> None:
+    st.markdown("<div class='cl-steps'><span class='now'>workflows</span></div><h1 class='cl-title'>manage and deploy</h1>"
+                "<div class='cl-lede'>a deployed rulebook answers requests with the frozen code of one version: no model runs "
+                "at request time, and only a version whose checks are clear and whose approved tests pass can go live.</div>",
+                unsafe_allow_html=True)
+    if st.session_state.get("flash"):
+        st.markdown(f"<div class='cl-flash'>{html.escape(st.session_state.pop('flash'))}</div>", unsafe_allow_html=True)
+
+    api = deploy.api_status()
+    with st.container(key="cl_api"):
+        a1, a2 = st.columns([5, 1], vertical_alignment="center")
+        if api:
+            a1.markdown(f"<span class='cl-dot on'></span>api running at <code>{deploy.api_url(api['port'])}</code>"
+                        f" &nbsp;·&nbsp; {len(deploy.live_workflows())} live workflow(s)", unsafe_allow_html=True)
+            if a2.button("stop api", width="stretch"):
+                deploy.stop_api()
+                st.rerun()
+        else:
+            a1.markdown(f"<span class='cl-dot'></span>api stopped. live workflows answer on port {API_PORT} while it runs.",
+                        unsafe_allow_html=True)
+            if a2.button("start api", type="primary", width="stretch"):
+                try:
+                    deploy.start_api(API_PORT)
+                except deploy.DeployError as e:
+                    st.session_state.flash = str(e)
+                st.rerun()
+
+    W = [3.1, 0.9, 1.1, 1.0, 1.0, 1.4, 0.8, 1.6]
+    st.markdown("<p class='cl-section'>your workflows</p>", unsafe_allow_html=True)
+    head = st.columns(W)
+    for col, name in zip(head, ["workflow", "phase", "rulebook", "checks", "tests", "deployed", "requests", ""]):
+        col.markdown(f"<div class='cl-th'>{name}</div>", unsafe_allow_html=True)
+    live_rows = []
+    for x in sessions:
+        try:
+            s = storage.load(x["id"])
+        except Exception:
+            continue
+        wf, sid = s.workflow, s.id
+        blocking = engine.blocking_issues(s)
+        problems = deploy.preflight(wf, blocking)
+        info = deploy.summary(sid)
+        live = info["live"]
+        with st.container(key=f"row_{sid}"):
+            c = st.columns(W, vertical_alignment="center")
+            if c[0].button(x["title"], key=f"open_{sid}", type="tertiary", help="open this workflow"):
+                open_session(sid)
+                show_workflow()
+                st.rerun()
+            c[1].markdown(PHASE_LABEL[s.phase])
+            c[2].markdown(f"v{wf.version} · {sum(len(d.rules) for d in wf.decisions)} rules")
+            c[3].markdown(f"<span class='cl-blue'>{len(blocking)} blocking</span>" if blocking else "clear", unsafe_allow_html=True)
+            c[4].markdown(f"{len(wf.tests)} approved" if wf.tests else "none")
+            if live is None:
+                c[5].markdown("not deployed" if not info["versions"] else f"stopped (v{info['versions'][-1]})")
+            else:
+                newer = f" · v{wf.version} ready" if wf.version > live and not problems else ""
+                c[5].markdown(f"<span class='cl-blue'>live v{live}</span>{newer}", unsafe_allow_html=True)
+                live_rows.append((s, info))
+            c[6].markdown(str(info["runs"]))
+            with c[7]:
+                b1, b2 = st.columns([3, 1])
+                if live == wf.version:
+                    b1.button(f"v{wf.version} live", key=f"dep_{sid}", disabled=True, width="stretch")
+                elif b1.button(f"deploy v{wf.version}", key=f"dep_{sid}", type="primary", width="stretch", disabled=bool(problems),
+                               help="; ".join(problems) if problems else "freeze this version and make it live"):
+                    deploy_session(sid)
+                    st.rerun()
+                with b2.popover("", icon=":material/more_horiz:", width="stretch"):
+                    if st.button("open", key=f"o2_{sid}", width="stretch"):
+                        open_session(sid)
+                        show_workflow()
+                        st.rerun()
+                    for v in reversed(info["versions"]):
+                        if v != live and st.button(f"make v{v} live", key=f"back_{sid}_{v}", width="stretch"):
+                            deploy.set_live(sid, v)
+                            st.session_state.flash = f"{x['title']}: v{v} is live."
+                            st.rerun()
+                    if live is not None and st.button("stop answering", key=f"stop_{sid}", width="stretch"):
+                        deploy.set_live(sid, None)
+                        st.session_state.flash = f"{x['title']} no longer answers requests."
+                        st.rerun()
+                    if st.button("delete workflow", key=f"del_{sid}", width="stretch", disabled=live is not None,
+                                 help="stop answering first" if live is not None else None):
+                        delete_dialog(sid, x["title"])
+            if problems and s.phase in ("testing", "complete") and live != wf.version:
+                st.markdown(f"<div class='cl-why'>to deploy: {html.escape(problems[0])}</div>", unsafe_allow_html=True)
+
+    st.markdown("<p class='cl-section'>live endpoints</p>", unsafe_allow_html=True)
+    if not live_rows:
+        st.caption("nothing is live yet. a workflow can be deployed once its test round is approved and nothing blocks.")
+    port = api["port"] if api else API_PORT
+    for s, info in live_rows:
+        m = deploy.manifest(s.id, info["live"])
+        with st.expander(f"{m['name']} · live v{info['live']} · {info['runs']} request(s)"):
+            url = f"{deploy.api_url(port)}/workflows/{s.id}/run"
+            body = json.dumps(example_record(s.workflow), ensure_ascii=False)
+            st.markdown(f"<div class='cl-why'>deployed {html.escape(m['deployed'].replace('T', ' '))} · {m['rules']} rules · "
+                        f"{m['tests_passed']} tests passed · code sha256 {m['sha256'][:12]}</div>", unsafe_allow_html=True)
+            st.code(f"curl -X POST {url} -H \"Content-Type: application/json\" -d '{body}'", language="bash")
+            st.code(f"Invoke-RestMethod -Method Post -Uri {url} -ContentType application/json -Body '{body}'",
+                    language="powershell")
+            st.caption("several records at once: send {\"records\": [ ... ]}. the answer has the outcome, the reason, "
+                       "the computed values, and the message to send when a template is saved for that outcome.")
+            recent = deploy.runs(s.id, last=8)
+            if recent:
+                table(pd.DataFrame([{**r, "at": r["at"].replace("T", " ")} for r in reversed(recent)]))
+
+
+if view == "home":
+    home_page(sessions)
+    st.stop()
+if view == "manage":
+    manage_page(sessions)
+    st.stop()
 
 
 # ---- header ----------------------------------------------------------------------------------
@@ -345,6 +691,8 @@ title = storage.display_title(s) if s.transcript else "new workflow"
 now = PHASE_LABEL[s.phase]
 trail = "".join(f"<span class='{'now' if PHASE_LABEL[p] == now else ''}'><i>/{k}</i>{PHASE_LABEL[p]}</span>"
                 for k, p in enumerate(PHASES, 1))
+if (lv := deploy.live_version(s.id)) is not None:
+    trail += f"<span class='live'>live v{lv}</span>"
 with st.container(key="cl_head"):
     h1, h2 = st.columns([5, 2], vertical_alignment="bottom")
     with h1:
@@ -404,50 +752,6 @@ def transcript_html(s: engine.Session) -> str:
             rows.append(f"<div class='cc-row'><span class='cc-dot {kind}'>●</span><div class='cc-body'>"
                         f"<span class='cc-title {kind}'>{html.escape(m.text)}</span>{out}</div></div>")
     return "<div class='cc-log'>" + "".join(rows) + "</div>"
-
-
-# ---- graph helpers ---------------------------------------------------------------------------
-
-def graph_details(sel: str, s: engine.Session, o: ontology.Ontology, titles: dict[str, str]) -> None:
-    if sel.startswith("entity:"):
-        eid = sel.split(":", 1)[1]
-        ent = o.entities.get(eid)
-        if not ent:
-            return
-        cat = o.is_category(eid)
-        books = o.rulebooks_under(eid) if cat else o.rulebooks_for(eid)
-        lines = [ent.description]
-        if ent.aliases:
-            lines.append("also called: " + ", ".join(ent.aliases))
-        if ent.kind_of in o.entities:
-            lines.append(f"a kind of: {o.entities[ent.kind_of].name}")
-        if cat:
-            lines.append("kinds: " + ", ".join(o.entities[k].name for k in o.kinds(eid) if k in o.in_use()))
-        lines.append(f"used by {len(books)} rulebook(s){' through its kinds' if cat else ''}: "
-                     + ", ".join(titles.get(k, v) for k, v in books.items()))
-        mine = [l for l in o.links_for(s.id) if l.entity_id == eid]
-        if mine:
-            lines.append("in this rulebook: " + ", ".join(f"`{l.element_id}` ({l.role.replace('_', ' ')})" for l in mine))
-        head = f"<span class='cl-card-title'>{html.escape(ent.name)} <code>{'category' if cat else 'asset'}</code></span>"
-        st.markdown("<div class='cl-card'>" + head + "<br>".join(md_html(x) for x in lines if x) + "</div>", unsafe_allow_html=True)
-    elif sel.startswith("rulebook:"):
-        sid = sel.split(":", 1)[1]
-        ents = sorted({l.entity_id for l in o.links if l.session_id == sid})
-        st.markdown(f"<div class='cl-card'><span class='cl-card-title'>{html.escape(titles.get(sid, sid))} <code>rulebook</code></span>"
-                    f"maps to: {html.escape(', '.join(ents))}</div>", unsafe_allow_html=True)
-    else:
-        found = s.workflow.find(sel.removeprefix("outcome_")) or s.workflow.find(sel)
-        if not found:
-            return
-        kind, e = found
-        ents = [f"{l.entity_id} ({l.role.replace('_', ' ')})" for l in o.links_for(s.id) if l.element_id == e.id]
-        lines = [f"{e.certainty}", e.description or getattr(e, "explanation", "") or getattr(e, "question", "")]
-        if e.source.quote:
-            lines.append(f"source ({e.source.origin}): “{e.source.quote}”")
-        if ents:
-            lines.append("about: " + ", ".join(ents))
-        head = f"<span class='cl-card-title'>{html.escape(e.id)} <code>{kind}</code></span>"
-        st.markdown("<div class='cl-card'>" + head + "<br>".join(md_html(x) for x in lines if x) + "</div>", unsafe_allow_html=True)
 
 
 # ---- tabs ------------------------------------------------------------------------------------
@@ -599,11 +903,13 @@ with tabs[4]:  # graph: ontology of business assets
     if data["nodes"]:
         st.markdown(legend, unsafe_allow_html=True)
         gres = force_graph(data, key=f"graph_{scope.replace(' ', '_')}")
-        if gres.select:
+        if gres.select == "-":
+            st.session_state.pop("graph_sel", None)
+        elif gres.select:
             st.session_state.graph_sel = gres.select
-        st.caption("drag to turn the graph, drag a node to move it, shift-drag to pan, scroll to zoom, double-click to reset, "
-                   "click for details. blue lines join each asset to its category; a ring around an asset means several "
-                   "rulebooks map to it.")
+        st.caption("click a node to focus it: a flat map of what it connects to, each line named by its relationship, and its "
+                   "details below. click a neighbour to move on; esc, a click on empty space or back to 3d returns. "
+                   "drag to turn, drag a node to move it, shift-drag to pan, scroll to zoom, double-click to reset.")
         if st.session_state.get("graph_sel"):
             graph_details(st.session_state.graph_sel, s, o, titles)
     else:
