@@ -145,6 +145,27 @@ Not committed yet:
   on it. 6 new tests (48 in all), and a browser run end to end on a throwaway copy: deploy, real requests, stop,
   delete.
 
+## 2026-12-19
+
+- Google, through Google's own Workspace MCP servers (generally available since 2026-11-24; from 2027-02-01 AI
+  agents must use them or Google's CLI rather than the REST APIs). `google.py`: sign-in with the user's Desktop
+  OAuth client, calls through the MCP Python SDK (2.4). Tool and argument names are read from each server's own
+  list, so nothing hard-codes a schema; a mismatch fails with what the server takes. When a Google server asks to
+  confirm (form elicitation), CLARUM says yes only for an action a person confirmed.
+- Report templates (`reports.py`): per run (totals, counts and shares per result, sums, tables of cases with
+  their reason) or per case. The interview now asks once whether the workflow produces reports; Claude drafts the
+  templates in the Rulebook tab, the expert saves them (a logged change, new version), code fills them. Unknown
+  placeholders block in the checklist.
+- Runs and the outbox (`actions.py`): run a Google Sheet or a file through the live version; the outbox holds
+  reports (new Docs, or Markdown without Google), Gmail drafts, sending (needs a confirm and an address), and
+  writing results back into the sheet (needs a confirm, shown first).
+- Fixed: the deploy gate read the checklist saved with the workflow, which can predate a check. It now runs the
+  checklist again. Re-run with today's checks, none of the four saved workflows can be deployed yet (4 to 5
+  blocking items each: which rule wins, list choices no rule mentions).
+- 9 new tests (57 in all) with stand-in Google servers built on the real MCP server class; a browser run on a
+  throwaway copy: save a report, deploy, run a CSV, create the report. Not yet tried against Google itself: that
+  needs the user's OAuth client.
+
 ## Open issues
 
 From the 2026-12-10 review, most serious first.

@@ -76,6 +76,13 @@ def rulebook_markdown(wf: Workflow, for_tester: bool = False) -> str:
     if for_tester:
         return "\n".join(out)
 
+    if wf.reports:  # inside section 5: what the workflow produces besides each result
+        out += ["Reports this workflow produces (filled by code from the results):", ""]
+        for r in wf.reports:
+            scope = "one per run" if r.scope == "run" else ("one per case" + (f" with {', '.join(r.outcomes)}" if r.outcomes else ""))
+            out.append(f"- `{r.id}` *{r.title}*: {scope}" + (f", for {r.audience}" if r.audience else ""))
+        out.append("")
+
     pending = [(k, e) for k, e in wf.elements() if e.certainty in ("inferred", "suggested")]
     out += ["## 6. Traceability", ""]
     out += [f"- *{c}*: {h}" for c, h in CERTAINTY_HELP.items()]

@@ -5,11 +5,12 @@ import html
 import io
 import json
 import re
+from pathlib import Path
 
 import pandas as pd
 import streamlit as st
 
-from clarum import art, compiler, deploy, engine, export, messages, ontology, storage, testing
+from clarum import actions, art, compiler, deploy, engine, export, google, messages, ontology, storage, testing
 from clarum.config import PRICES, ROOT
 from clarum.ir import CERTAINTY_HELP
 from clarum.llm import BudgetExceeded, LLMError
@@ -192,8 +193,13 @@ p.cl-section {{ font-size: .72rem !important; font-weight: 500; letter-spacing: 
 /* workflows page */
 .cl-lede {{ color: {ACCENT}; font-size: 1rem; letter-spacing: -.012em; line-height: 1.4; margin: .35rem 0 .2rem 0; max-width: 46rem; }}
 .cl-flash {{ border-left: 2px solid {ACCENT}; background: #ECECFA; padding: .35rem .7rem; font-size: .86rem; }}
-.st-key-cl_api {{ background: {PANEL}; border-left: 2px solid #000; padding: .35rem .7rem; margin-top: .4rem; }}
-.st-key-cl_api p {{ font-size: .86rem; }}
+.st-key-cl_api, .st-key-cl_google {{ background: {PANEL}; border-left: 2px solid #000; padding: .35rem .7rem; margin-top: .4rem; }}
+.st-key-cl_api p, .st-key-cl_google p {{ font-size: .86rem; }}
+.cl-tag {{ font-size: .64rem; font-weight: 500; text-transform: uppercase !important; letter-spacing: .01em; color: {DIM};
+  border: 1px solid {LINE}; padding: .05rem .35rem; border-radius: 999px; white-space: nowrap; }}
+.cl-tag.confirm {{ color: {ACCENT}; border-color: {ACCENT}; }}
+[class*="st-key-act_"] {{ border-bottom: 1px solid {LINE}; padding: .1rem 0; }}
+[class*="st-key-act_"] p {{ font-size: .84rem; }}
 .cl-dot {{ display: inline-block; width: .5rem; height: .5rem; border-radius: 50%; background: {GREY}; margin-right: .45rem; }}
 .cl-dot.on {{ background: {ACCENT}; box-shadow: 0 0 0 3px rgba(34,31,195,.15); }}
 .cl-th {{ font-size: .66rem; font-weight: 500; color: {DIM}; text-transform: uppercase !important; letter-spacing: .01em;
@@ -551,7 +557,7 @@ def delete_dialog(sid: str, title: str) -> None:
 def deploy_session(sid: str) -> None:
     s = storage.load(sid)
     try:
-        m = deploy.deploy(sid, s.workflow, engine.blocking_issues(s))
+        m = deploy.deploy(sid, s.workflow, [])  # deploy runs the checklist again itself
     except deploy.DeployError as e:
         st.session_state.flash = "not deployed: " + "; ".join(e.problems)
         return
@@ -566,6 +572,164 @@ def example_record(wf) -> dict:
     if wf.tests:
         return dict(wf.tests[0].record)
     return {i.id: (i.example or (i.allowed_values[0] if i.allowed_values else "")) for i in wf.inputs}
+
+
+def gtools():
+    """Google's MCP servers with the signed-in account, or None when Google is not connected."""
+    if not google.signed_in():
+        return None
+    if "gtools" not in st.session_state:
+        st.session_state.gtools = google.Tools()
+    return st.session_state.gtools
+
+
+def google_panel() -> None:
+    with st.container(key="cl_google"):
+        if google.signed_in():
+            g1, g2, g3 = st.columns([4, 1, 1], vertical_alignment="center")
+            g1.markdown("<span class='cl-dot on'></span>google connected through google's mcp servers (gmail, drive, docs, "
+                        "sheets). new docs and drafts are made freely; sending and changing a sheet wait for your confirm.",
+                        unsafe_allow_html=True)
+            if g2.button("check tools", width="stretch"):
+                found = []
+                for product in google.SERVERS:
+                    try:
+                        found.append(f"{product}: {len(gtools().list_tools(product))} tools")
+                    except Exception as e:
+                        found.append(f"{product}: {type(e).__name__}: {str(e)[:120]}")
+                st.session_state.flash = " · ".join(found)
+                st.rerun()
+            if g3.button("sign out", width="stretch"):
+                google.sign_out()
+                st.session_state.pop("gtools", None)
+                st.rerun()
+        elif google.has_client():
+            g1, g2 = st.columns([5, 1], vertical_alignment="center")
+            g1.markdown("<span class='cl-dot'></span>google not connected. signing in opens your browser once; the token "
+                        "stays on this computer.", unsafe_allow_html=True)
+            if g2.button("sign in with google", type="primary", width="stretch"):
+                try:
+                    with st.spinner("waiting for you to finish in the browser..."):
+                        google.sign_in()
+                    st.session_state.flash = "google connected."
+                except Exception as e:
+                    st.session_state.flash = f"google sign-in failed: {e}"
+                st.rerun()
+        else:
+            st.markdown("<span class='cl-dot'></span>google not set up. once: open google's "
+                        f"<a href='{google.QUICK_SETUP}' target='_blank'>quick setup</a>, create a desktop oauth client "
+                        "for an ai agent, download its json and add it here.", unsafe_allow_html=True)
+            up = st.file_uploader("oauth client json", type=["json"], key="gclient", label_visibility="collapsed")
+            if up is not None:
+                try:
+                    data = json.loads(up.getvalue())
+                    assert "installed" in data or "web" in data
+                except Exception:
+                    st.error("that is not an oauth client file (it should have an \"installed\" section).")
+                else:
+                    google.GOOGLE_DIR.mkdir(parents=True, exist_ok=True)
+                    google.CLIENT_FILE.write_bytes(up.getvalue())
+                    st.session_state.flash = "oauth client saved. now sign in with google."
+                    st.rerun()
+
+
+def run_panel(live_rows: list) -> None:
+    st.markdown("<p class='cl-section'>run</p>", unsafe_allow_html=True)
+    if not live_rows:
+        st.caption("deploy a workflow to run it on a google sheet or a file.")
+        return
+    names = {s.id: f"{deploy.manifest(s.id, info['live'])['name']} · v{info['live']}" for s, info in live_rows}
+    with st.form("run_form", border=False):
+        r1, r2 = st.columns([2, 3])
+        sid = r1.selectbox("workflow", list(names), format_func=names.get)
+        url = r2.text_input("google sheet (link)", placeholder="https://docs.google.com/spreadsheets/d/...")
+        up = st.file_uploader("or a file (csv or excel)", type=["csv", "xlsx", "xls"])
+        go = st.form_submit_button("run", type="primary")
+    if go:
+        try:
+            if url.strip():
+                tools = gtools()
+                if tools is None:
+                    raise RuntimeError("sign in with google first")
+                rows, sheet = actions.read_sheet(tools, url)
+                run, _ = actions.start(sid, rows, "google sheet", sheet)
+            elif up is not None:
+                df = pd.read_csv(up, dtype=str) if up.name.endswith(".csv") else pd.read_excel(up, dtype=str)
+                run, _ = actions.start(sid, df.fillna("").to_dict("records"), f"file {up.name}")
+            else:
+                raise RuntimeError("give a sheet link or a file")
+            counts = ", ".join(f"{n} {o}" for o, n in run.counts.items())
+            st.session_state.flash = f"ran {run.rows} rows ({counts}). {len(run.actions)} action(s) in the outbox."
+        except Exception as e:
+            st.session_state.flash = f"run failed: {e}"
+        st.rerun()
+
+
+KIND = {"report": "report", "draft": "draft", "send": "send", "writeback": "write back"}
+
+
+def outbox_panel() -> None:
+    runs = [r for r in actions.recent(12) if r.actions]
+    st.markdown("<p class='cl-section accent'>outbox</p>", unsafe_allow_html=True)
+    if not runs:
+        st.caption("each run puts what its rulebook asks for here: reports, drafts, writing results back. "
+                   "nothing leaves until you click.")
+        return
+    tools = gtools()
+    for n, run in enumerate(runs):
+        open_ = [a for a in run.actions if a.status == "pending"]
+        counts = ", ".join(f"{n} {o}" for o, n in run.counts.items())
+        head = f"{run.workflow} v{run.version} · {run.source} · {run.started.replace('T', ' ')} · {run.rows} rows ({counts})"
+        with st.expander(head + (f" · {len(open_)} waiting" if open_ else " · done"), expanded=bool(open_) or n == 0):
+            free = [a for a in open_ if not a.needs_confirm and not (a.kind == "draft" and tools is None)]
+            if free and st.button(f"create all {len(free)} reports and drafts", key=f"all_{run.id}"):
+                for a in free:
+                    actions.do(run, a.id, tools)
+                st.rerun()
+            for a in run.actions:
+                with st.container(key=f"act_{a.id}"):
+                    c = st.columns([0.8, 4.2, 2.6, 1.4], vertical_alignment="center")
+                    c[0].markdown(f"<span class='cl-tag {'confirm' if a.needs_confirm else ''}'>{KIND[a.kind]}</span>",
+                                  unsafe_allow_html=True)
+                    c[1].markdown(html.escape(a.title))
+                    if a.status == "done":
+                        if a.result.startswith("http"):
+                            c[2].markdown(f"<a href='{html.escape(a.result)}' target='_blank'>open</a> · done", unsafe_allow_html=True)
+                        elif a.result.endswith(".md") and Path(a.result).exists():
+                            c[2].download_button("download .md", Path(a.result).read_bytes(), Path(a.result).name, key=f"dl_{a.id}")
+                        else:
+                            c[2].markdown(f"done · {html.escape(a.result[:40])}")
+                    elif a.status == "cancelled":
+                        c[2].markdown("cancelled")
+                    else:
+                        c[2].markdown(f"<span class='cl-why'>{html.escape(a.error) if a.error else 'waiting'}</span>",
+                                      unsafe_allow_html=True)
+                        with c[3]:
+                            if a.needs_confirm:
+                                with st.popover("confirm", width="stretch"):
+                                    p = a.preview
+                                    if a.kind == "send":
+                                        st.markdown(f"send to **{html.escape(p.get('to', ''))}**: *{html.escape(p['subject'])}*")
+                                        st.text(p["body"])
+                                    else:
+                                        st.markdown(f"write {len(p['values']) - 1} results into range **{p['range']}** of the sheet "
+                                                    "(two new columns to the right of the data).")
+                                        st.dataframe(pd.DataFrame(p["values"][1:6], columns=p["values"][0]), hide_index=True)
+                                    if st.button("confirm: " + KIND[a.kind], key=f"ok_{a.id}", type="primary", width="stretch"):
+                                        actions.do(run, a.id, tools, confirmed=True)
+                                        st.rerun()
+                                    if st.button("cancel", key=f"no_{a.id}", width="stretch"):
+                                        actions.cancel(run, a.id)
+                                        st.rerun()
+                            else:
+                                if st.button("create", key=f"do_{a.id}", type="primary", width="stretch",
+                                             disabled=a.kind == "draft" and tools is None,
+                                             help="connect google first" if a.kind == "draft" and tools is None else None):
+                                    actions.do(run, a.id, tools)
+                                    st.rerun()
+                    if a.kind == "report" and a.status != "cancelled":
+                        with st.expander("preview"):
+                            st.markdown(a.preview["body"])
 
 
 def manage_page(sessions: list[dict]) -> None:
@@ -595,6 +759,8 @@ def manage_page(sessions: list[dict]) -> None:
                     st.session_state.flash = str(e)
                 st.rerun()
 
+    google_panel()
+
     W = [3.1, 0.9, 1.1, 1.0, 1.0, 1.4, 0.8, 1.6]
     st.markdown("<p class='cl-section'>your workflows</p>", unsafe_allow_html=True)
     head = st.columns(W)
@@ -607,8 +773,11 @@ def manage_page(sessions: list[dict]) -> None:
         except Exception:
             continue
         wf, sid = s.workflow, s.id
-        blocking = engine.blocking_issues(s)
-        problems = deploy.preflight(wf, blocking)
+        key = (sid, wf.version)  # the checklist is run again with today's checks, once per version
+        cache = st.session_state.setdefault("fresh_checks", {})
+        if key not in cache:
+            cache[key] = (deploy.fresh_blocking(wf), deploy.preflight(wf))
+        blocking, problems = cache[key]
         info = deploy.summary(sid)
         live = info["live"]
         with st.container(key=f"row_{sid}"):
@@ -655,6 +824,9 @@ def manage_page(sessions: list[dict]) -> None:
                         delete_dialog(sid, x["title"])
             if problems and s.phase in ("testing", "complete") and live != wf.version:
                 st.markdown(f"<div class='cl-why'>to deploy: {html.escape(problems[0])}</div>", unsafe_allow_html=True)
+
+    run_panel(live_rows)
+    outbox_panel()
 
     st.markdown("<p class='cl-section'>live endpoints</p>", unsafe_allow_html=True)
     if not live_rows:
@@ -831,6 +1003,37 @@ with tabs[1]:  # rulebook
                         body = st.text_area("body", cur.get("body", ""), height=160)
                         if st.form_submit_button("save message"):
                             errs = engine.save_message(s, oid, to, subject, body)
+                            if errs:
+                                st.error("; ".join(errs))
+                            else:
+                                storage.save(s)
+                                st.rerun()
+
+        if wf.decisions:
+            st.markdown("<p class='cl-section'>reports</p>", unsafe_allow_html=True)
+            st.caption("the reports this workflow produces, if any: one per run of a sheet or file, or one per case. "
+                       "code fills every figure. run reports: {total}, {count:result}, {percent:result}, {sum:value}, "
+                       "{cases:result}, {outcomes}. case reports: any value, {outcome}, {reasons}. both: {date}, {workflow}.")
+            if st.button("draft reports with claude", disabled=s.question is not None):
+                act(engine.draft_reports, s, spinner="drafting...")
+            results = [o.id for o in wf.outcomes]
+            shown = {r.id: ("saved", r.model_dump()) for r in wf.reports}
+            shown.update({rid: ("draft, not saved", d) for rid, d in s.report_drafts.items()})
+            for rid, (state, cur) in list(shown.items()) + [("", ("new", {}))]:
+                with st.expander(f"{rid} · {state}" if rid else "add a report", expanded=state.startswith("draft")):
+                    if cur.get("why"):
+                        st.caption(cur["why"])
+                    with st.form(f"rep_{rid or 'new'}"):
+                        f1, f2 = st.columns([1, 2])
+                        name = f1.text_input("name", rid, disabled=bool(rid))
+                        title = f2.text_input("title", cur.get("title") or "")
+                        f3, f4, f5 = st.columns([1, 2, 2])
+                        scope = f3.radio("one per", ["run", "case"], index=1 if cur.get("scope") == "case" else 0, horizontal=True)
+                        outs = f4.multiselect("for results (case reports)", results, [o for o in (cur.get("outcomes") or []) if o in results])
+                        audience = f5.text_input("for whom", cur.get("audience") or "")
+                        body = st.text_area("body (markdown)", cur.get("body") or "", height=180)
+                        if st.form_submit_button("save report"):
+                            errs = engine.save_report(s, rid or name, title, scope, outs, audience, body)
                             if errs:
                                 st.error("; ".join(errs))
                             else:

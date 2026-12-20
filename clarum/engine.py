@@ -87,6 +87,7 @@ class Session(BaseModel):
     stats: dict = Field(default_factory=dict)
     last_errors: list[str] = Field(default_factory=list)
     message_drafts: dict[str, dict] = Field(default_factory=dict)  # outcome id -> draft template, not yet approved
+    report_drafts: dict[str, dict] = Field(default_factory=dict)  # report id -> draft report template, not yet approved
 
     def trace(self, kind: str, title: str, detail: list[str] | None = None) -> None:
         """A process step shown in the chat: thought (grey), action/check (green), error (rose)."""
@@ -611,6 +612,57 @@ def save_message(s: Session, outcome_id: str, to: str, subject: str, body: str) 
         s.message_drafts.pop(outcome_id, None)
         refresh_analysis(s)
     return errors
+
+
+def draft_reports(s: Session) -> None:
+    """One model call drafts the reports this workflow produces, if any; nothing is used until the expert saves it."""
+    from .messages import known_names
+    wf = s.workflow
+    if not wf.decisions:
+        return
+    llm = _llm(s)
+    names = sorted(known_names(wf) - {"outcome", "reasons"})
+    user = (f"<workflow_model>\n{_model_json(wf)}\n</workflow_model>\n<values>{', '.join(names)}</values>\n"
+            f"<results>{', '.join(sorted({o.id for o in wf.outcomes}))}</results>\n"
+            f"<recent_dialogue>\n{_dialogue(s, 30)}\n</recent_dialogue>")
+    out = llm.call(purpose="reports", system=prompts.REPORTS_SYSTEM, user=user, schema=prompts.REPORTS_SCHEMA)
+    trace_call(s, llm, "draft reports")
+    for r in out.get("reports", []):
+        rid = re.sub(r"[^a-z0-9_]", "_", str(r.get("id", "")).lower()).strip("_")
+        if rid:
+            s.report_drafts[rid] = {k: r.get(k) for k in ("title", "scope", "outcomes", "audience", "body", "why")}
+    s.trace("action", "draft reports", [f"{len(s.report_drafts)} draft(s) to review: " + ", ".join(sorted(s.report_drafts))]
+            if s.report_drafts else ["the workflow does not seem to produce reports"])
+
+
+def save_report(s: Session, report_id: str, title: str, scope: str, outcomes: list[str], audience: str, body: str) -> list[str]:
+    """The expert saves (or, with an empty body, removes) one report template. Returns refusals."""
+    from .ir import ReportTemplate
+    from .reports import unknown_placeholders
+    wf = s.workflow
+    rid = re.sub(r"[^a-z0-9_]", "_", report_id.lower()).strip("_")
+    if not rid:
+        return ["the report needs a name"]
+    old = next((r for r in wf.reports if r.id == rid), None)
+    new = None
+    if body.strip():
+        known = {o.id for o in wf.outcomes}
+        if bad := [o for o in outcomes if o not in known]:
+            return [f"unknown result(s): {', '.join(bad)}"]
+        new = ReportTemplate(id=rid, title=title.strip(), scope="case" if scope == "case" else "run",
+                             outcomes=outcomes if scope == "case" else [], audience=audience.strip(), body=body.strip())
+        if bad := unknown_placeholders(wf, new):
+            return [f"unknown placeholder(s): {', '.join(bad)}"]
+    if old is None and new is None:
+        return []
+    wf.reports = [r for r in wf.reports if r.id != rid] + ([new] if new else [])
+    s.changelog.append(ChangeLog(turn=s.turn, version=wf.version + 1, op="upsert" if new else "delete", kind="report", id=rid,
+                                 reason="report saved by the expert" if new else "report removed by the expert", by="expert",
+                                 before=old.model_dump() if old else None, after=new.model_dump() if new else None))
+    wf.version += 1
+    s.report_drafts.pop(rid, None)
+    refresh_analysis(s)
+    return []
 
 
 def skip_phase(s: Session) -> None:

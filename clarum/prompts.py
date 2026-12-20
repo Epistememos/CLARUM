@@ -89,6 +89,9 @@ QUESTION_RULES = """\
 - When a checklist issue has an example case, use it to make the question concrete.
 - Batch-confirming is allowed when natural: e.g. "I understood these 3 rules as follows: ... Correct?" with all
   their ids in targets.
+- Once the decisions are settled, ask once (if the expert has not said) what follows a decision besides the result:
+  whether the workflow produces a report (for whom, how often, what it must show) or a message to someone. Note
+  the answer in the meta purpose; report and message templates are drafted from it later, outside the rulebook.
 """
 
 MODE_STYLE = {
@@ -387,5 +390,50 @@ MESSAGES_SCHEMA = {
         },
     },
     "required": ["messages"],
+    "additionalProperties": False,
+}
+
+
+REPORTS_SYSTEM = """\
+You find out whether a workflow produces reports, and if it does, you draft their templates. The rulebook's
+compiled code decides each case; a report template only says what report follows, and code fills every figure
+and line from the results. The expert reviews and edits every template before it is used.
+
+Draft a report only if the workflow, the dialogue or the purpose shows one is produced (an audit summary, a
+monthly control report, an incident report per escalated case...). If none is, return no report. For each:
+- id: short snake_case name. title: may use placeholders. audience: who reads it.
+- scope: "run" for one report over all the cases of a run (a file or sheet), "case" for one report per case.
+  outcomes: for a case report, the results it is for ([] for every case); [] for a run report.
+- body: Markdown, plain and factual, in the language the expert writes in. Never state a figure yourself.
+  Placeholders in {braces} are filled by code. Both scopes: {date}, {workflow}, {version}.
+  Case reports: the names in <values>, {outcome}, {reasons} (why the rules decided).
+  Run reports: {total}, {count:RESULT}, {percent:RESULT}, {sum:VALUE}, {sum:VALUE:RESULT}, {cases:RESULT} or
+  {cases:all} (a table of those cases with the reason for each), {outcomes} (a table of results with counts),
+  where RESULT is one of <results> and VALUE one of <values>. Use nothing else.
+- why: one line on where this report comes from in the workflow.
+"""
+
+REPORTS_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "reports": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string"},
+                    "title": {"type": "string"},
+                    "scope": {"type": "string", "enum": ["run", "case"]},
+                    "outcomes": {"type": "array", "items": {"type": "string"}},
+                    "audience": {"type": "string"},
+                    "body": {"type": "string"},
+                    "why": {"type": "string"},
+                },
+                "required": ["id", "title", "scope", "outcomes", "audience", "body", "why"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["reports"],
     "additionalProperties": False,
 }

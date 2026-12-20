@@ -89,3 +89,12 @@ def test_the_api_runs_one_record_or_many():
         assert e.value.code == 404
     finally:
         srv.shutdown()
+
+
+def test_a_stale_checklist_cannot_let_a_blocked_version_through():
+    wf = approved_workflow()
+    next(i for i in wf.inputs if i.id == "category").follows_general_rules = []  # 'travel' and 'meals' now block
+    problems = deploy.preflight(wf, [])  # the caller passes no blocking item, as an old saved checklist would
+    assert problems and "blocking" in problems[0]
+    with pytest.raises(deploy.DeployError):
+        deploy.deploy("w1", wf, [])

@@ -56,14 +56,23 @@ def run_suite(wf: Workflow, module) -> list[str]:
     return failed
 
 
-def preflight(wf: Workflow, blocking: list[dict]) -> list[str]:
-    """What stops this rulebook from being deployed (empty: it can be)."""
+def fresh_blocking(wf: Workflow) -> list[dict]:
+    """The checklist run now, with today's checks (a saved checklist can predate a check)."""
+    from . import analysis
+
+    return [i.to_dict() for i in analysis.analyze(wf)[0] if i.severity == "blocking"]
+
+
+def preflight(wf: Workflow, blocking: list[dict] | None = None) -> list[str]:
+    """What stops this rulebook from being deployed (empty: it can be). The checklist is always run again here;
+    `blocking` can add items the caller already knows about."""
     if not wf.decisions:
         return ["the rulebook has no decision yet"]
     try:
         module = compiler.load(compiler.compile_workflow(wf))
     except Exception as e:
         return [f"the code does not compile: {e}"]
+    blocking = fresh_blocking(wf) + list(blocking or [])
     problems = []
     if blocking:
         problems.append(f"{len(blocking)} blocking item{'s' if len(blocking) > 1 else ''} in the checklist")
@@ -187,7 +196,7 @@ def run(workflow_id: str, record: dict) -> dict:
     module, wf = _loaded(workflow_id, version)
     result = module.run(record)  # no judge: a judgment step returns ESCALATE rather than guessing
     out = {"workflow": workflow_id, "version": version, "outcome": result["outcome"], "status": result["status"],
-           "reason": result["reason"], "values": result.get("values", {})}
+           "reason": result["reason"], "values": result.get("values", {}), "trace": result.get("trace", [])}
     msg = messages.for_result(wf, result)
     if msg:
         out["message"] = msg

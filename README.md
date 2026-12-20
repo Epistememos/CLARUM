@@ -9,7 +9,9 @@ CLARUM turns an expert's knowledge of one workflow into:
 5. a shared ontology of the business assets each rulebook talks about, so different rulebooks connect through the same asset,
 6. a message template per result (who to tell, and what), so running a spreadsheet gives each row its result and
    the email that follows it,
-7. a deployment: one checked, tested version of the code frozen behind a local HTTP API.
+7. a deployment: one checked, tested version of the code frozen behind a local HTTP API,
+8. the actions that follow, through Google's own MCP servers: runs on a Google Sheet, reports as Google Docs,
+   Gmail drafts, and results written back, with a person confirming anything that changes what exists.
 
 ## Why I built this
 
@@ -84,6 +86,9 @@ clarum/
   guard.py     PII masking, verbatim-quote check
   storage.py   JSON sessions (pause / resume)
   deploy.py    freeze a checked, tested version; live version, going back, request log
+  reports.py   report templates (per run or per case), filled by code from the results
+  actions.py   runs and the outbox: reports, drafts, sending, writing back; what needs a person to confirm
+  google.py    Google sign-in and calls to Google's Workspace MCP servers (Gmail, Drive, Docs, Sheets)
   serve.py     local HTTP API for deployed workflows (standard library only)
   ui_components.py  Claude-style sidebar (recents, search, settings, budget), Obsidian-style force graph (inline JS)
 app.py         Streamlit test UI
@@ -107,6 +112,21 @@ approved regression test passes. Earlier versions are kept, so going back is one
 `python -m clarum.serve` on port 8600, listening on this computer only: `GET /workflows` lists what is live,
 `POST /workflows/<id>/run` takes one record (or `{"records": [...]}`) and returns the outcome, the reason, the
 computed values and the message to send. No model runs at request time, and every request is logged.
+
+Google and reports: a workflow that produces reports gets report templates (the interview asks; Claude drafts
+them in the Rulebook tab; the expert saves them; code fills every figure: totals, counts and shares per result,
+sums, tables of the cases with a result and why). On the workflows page, *run* takes a Google Sheet or a file
+through the live version and puts what the rulebook asks for in the **outbox**: reports (new Google Docs, or
+Markdown files without Google), Gmail drafts from the message templates, sending them, and writing the results
+back into the sheet. New Docs and drafts are made on one click; sending and writing back each need a person to
+confirm that exact action, and when Google's server asks for confirmation itself, CLARUM says yes only for an
+action a person confirmed. The model never calls a tool: code does.
+
+To connect Google (once): open Google's
+[quick setup](https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=desktop&isAgent=true),
+create a Desktop OAuth client with "Use this client for an AI-powered agent", download its JSON, and add it on the
+workflows page; then *sign in with google*. The token stays in `data/google/` (never committed). Google's MCP
+servers are free up to 5,000 requests a day per product.
 
 Screenshots and a tour of every screen: [docs/screenshots](docs/screenshots/README.md).
 

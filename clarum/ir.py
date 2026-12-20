@@ -120,6 +120,17 @@ class MessageTemplate(BaseModel):
     body: str = ""
 
 
+class ReportTemplate(BaseModel):
+    """A report the workflow produces, filled by code from the results. {placeholders}: see reports.py."""
+
+    id: str
+    title: str = ""
+    scope: Literal["run", "case"] = "run"  # one report per run of a file or sheet, or one per case
+    outcomes: list[str] = Field(default_factory=list)  # case reports only: for these results (empty: every case)
+    audience: str = ""  # who reads it
+    body: str = ""  # Markdown
+
+
 class Outcome(Element):
     action: Literal["approve", "reject", "escalate", "flag", "request_info", "other"] = "other"
     meaning: str = ""
@@ -160,6 +171,7 @@ class Workflow(BaseModel):
     outcomes: list[Outcome] = Field(default_factory=list)
     tests: list[TestCase] = Field(default_factory=list)
     rejected: list[Rejection] = Field(default_factory=list)
+    reports: list[ReportTemplate] = Field(default_factory=list)  # saved by the expert only
 
     # ---- lookup helpers -------------------------------------------------
     def collection(self, kind: str) -> list:

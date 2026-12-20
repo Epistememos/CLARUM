@@ -95,6 +95,12 @@ def _structure(wf: Workflow) -> list[Issue]:
             if bad:
                 issues.append(Issue("bad_placeholder", "blocking", f"the message for {o.id} uses "
                                     f"{', '.join('{' + b + '}' for b in bad)}, which the rulebook does not know", [o.id]))
+    from .reports import unknown_placeholders as report_unknown
+    for r in wf.reports:
+        bad = report_unknown(wf, r)
+        if bad:
+            issues.append(Issue("bad_placeholder", "blocking", f"the report {r.id} uses {', '.join(bad)}, which the "
+                                f"rulebook cannot fill", [r.id]))
 
     # cycles
     state: dict[str, int] = {}
