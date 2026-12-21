@@ -163,8 +163,17 @@ Not committed yet:
   checklist again. Re-run with today's checks, none of the four saved workflows can be deployed yet (4 to 5
   blocking items each: which rule wins, list choices no rule mentions).
 - 9 new tests (57 in all) with stand-in Google servers built on the real MCP server class; a browser run on a
-  throwaway copy: save a report, deploy, run a CSV, create the report. Not yet tried against Google itself: that
-  needs the user's OAuth client.
+  throwaway copy: save a report, deploy, run a CSV, create the report.
+
+## 2026-12-20
+
+- Tried against Google itself (the user's account, a throwaway workflow and test sheet): sign-in, 4 servers (gmail
+  30 tools, drive 18, docs 2, sheets 9), a CSV made into a Google Sheet, read back, a run of 7 rows, the run report
+  as a Google Doc (Markdown converted to real headings and tables), 3 Gmail drafts, the results written back as
+  two columns. Test files then trashed. What differed from Google's guide: Docs only reads and edits (no create),
+  so reports are made with Drive's create_file from Markdown; Gmail has no send_draft, send_message with draftId
+  sends a draft as it is. Google asked for its own confirmation before trashing files (CLARUM answered yes because
+  the action was approved) but not before writing into a sheet, so there CLARUM's confirm is the only one.
 
 ## Open issues
 

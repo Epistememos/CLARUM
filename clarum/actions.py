@@ -193,9 +193,11 @@ def _carry_out(run: Run, a: Action, tools, confirmed: bool) -> str:
             path = folder / (re.sub(r"[^a-z0-9]+", "_", p["title"].lower()).strip("_")[:60] + ".md")
             path.write_text(f"# {p['title']}\n\n{p['body']}\n", encoding="utf-8")
             return str(path)
-        out = tools.call_with("docs", ("create_document", "create_doc", "create"), {"title": p["title"], "body": p["body"]})
-        doc = _found(out, "documentId", "document_id", "id", "fileId", "file_id")
-        return _found(out, "url", "webViewLink", "link") or (f"https://docs.google.com/document/d/{doc}/edit" if doc else json.dumps(out)[:200])
+        # Google's Docs server only reads and edits; a new Doc is a Drive file whose Markdown Drive converts
+        out = tools.call_with("drive", ("create_file",), {"title": p["title"], "text_content": f"# {p['title']}\n\n{p['body']}",
+                                                          "content_mime_type": "text/markdown"})
+        doc = _found(out, "id", "fileId", "file_id", "documentId")
+        return (f"https://docs.google.com/document/d/{doc}/edit" if doc else "") or _found(out, "webViewLink", "url") or json.dumps(out)[:200]
     if a.kind == "draft":
         if tools is None:
             raise RuntimeError("connect Google first: drafts are made in Gmail")
@@ -212,7 +214,7 @@ def _carry_out(run: Run, a: Action, tools, confirmed: bool) -> str:
             raise RuntimeError("create the draft first")
         if not _EMAIL.match(p.get("to", "")):
             raise RuntimeError(f"no email address to send to ({p.get('to') or 'empty'}): send it from Gmail after adding one")
-        out = tools.call_with("gmail", ("send_draft", "send_message"),
+        out = tools.call_with("gmail", ("send_message",),  # with draftId, Gmail sends that draft as it is
                               {"draft_id": draft.result if draft else None, "to": p["to"], "subject": p["subject"],
                                "body": p["body"]}, confirmed=confirmed)
         return _found(out, "messageId", "message_id", "id") or "sent"

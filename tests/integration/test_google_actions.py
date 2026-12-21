@@ -22,25 +22,29 @@ class Confirm(BaseModel):
 def fake_google():
     """Stand-ins for Google's Gmail, Docs and Sheets MCP servers; `log` records what reached them."""
     log = {"drafts": [], "sent": [], "docs": [], "updates": []}
-    gmail, docs, sheets = MCPServer("gmail"), MCPServer("docs"), MCPServer("sheets")
+    gmail, drive, docs, sheets = MCPServer("gmail"), MCPServer("drive"), MCPServer("docs"), MCPServer("sheets")
 
     @gmail.tool()
-    def create_draft(subject: str, body: str, to: str = "") -> dict:
+    def create_draft(subject: str, body: str, to: list[str] | None = None) -> dict:
         log["drafts"].append({"to": to, "subject": subject, "body": body})
         return {"draft": {"draftId": f"d-{len(log['drafts'])}"}}
 
     @gmail.tool()
-    async def send_draft(draft_id: str, ctx: Context) -> dict:
+    async def send_message(ctx: Context, draftId: str = "", to: list[str] | None = None, subject: str = "", body: str = "") -> dict:
         r = await ctx.elicit("Send this email?", Confirm)
         if r.action != "accept":
             raise ValueError("the user did not confirm")
-        log["sent"].append(draft_id)
+        log["sent"].append(draftId)
         return {"messageId": "m-1"}
 
+    @drive.tool()
+    def create_file(title: str, textContent: str = "", contentMimeType: str = "") -> dict:
+        log["docs"].append({"title": title, "content": textContent, "type": contentMimeType})
+        return {"id": "doc-1", "mimeType": "application/vnd.google-apps.document"}
+
     @docs.tool()
-    def create_document(title: str, content: str) -> dict:
-        log["docs"].append({"title": title, "content": content})
-        return {"documentId": "doc-1"}
+    def read_doc(documentId: str) -> dict:  # Google's Docs server only reads and edits
+        return {}
 
     @sheets.tool()
     def get_values(spreadsheet_id: str, range: str) -> dict:
@@ -54,7 +58,7 @@ def fake_google():
         log["updates"].append({"id": spreadsheet_id, "range": range, "values": values})
         return {"updatedCells": len(values) * 2}
 
-    return google.Tools(servers={"gmail": gmail, "docs": docs, "sheets": sheets}, mode="legacy"), log
+    return google.Tools(servers={"gmail": gmail, "drive": drive, "docs": docs, "sheets": sheets}, mode="legacy"), log
 
 
 @pytest.fixture(autouse=True)
@@ -92,9 +96,9 @@ def test_fields_are_matched_to_the_tools_own_argument_names():
 
 def test_a_tool_is_found_by_its_name_or_reported_with_what_the_server_offers():
     tools, _ = fake_google()
-    assert tools.find("docs", "create_doc", "create_document") == "create_document"
-    with pytest.raises(google.ToolError, match="it offers: create_document"):
-        tools.find("docs", "insert_text")
+    assert tools.find("drive", "upload", "create_file") == "create_file"
+    with pytest.raises(google.ToolError, match="it offers: read_doc"):
+        tools.find("docs", "create_document")
 
 
 # ---- report templates ----------------------------------------------------------------------------------
@@ -140,11 +144,11 @@ def test_a_run_on_a_sheet_plans_reports_drafts_and_a_writeback():
 
     report = actions.do(run, run.actions[0].id, tools)
     assert report.status == "done" and report.result.endswith("/document/d/doc-1/edit")
-    assert "1 rejected (50%)" in log["docs"][0]["content"]
+    assert "1 rejected (50%)" in log["docs"][0]["content"] and log["docs"][0]["type"] == "text/markdown"
 
     draft = actions.do(run, run.actions[2].id, tools)
     assert draft.status == "done" and draft.result == "d-1"
-    assert log["drafts"][0]["to"] == "" and log["drafts"][0]["body"].startswith("For: the employee")
+    assert log["drafts"][0]["to"] is None and log["drafts"][0]["body"].startswith("For: the employee")
 
 
 def test_sending_and_writing_back_need_a_person_and_google_asks_too():
