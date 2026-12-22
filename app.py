@@ -202,6 +202,18 @@ p.cl-section {{ font-size: .72rem !important; font-weight: 500; letter-spacing: 
 [class*="st-key-act_"] p {{ font-size: .84rem; }}
 .cl-dot {{ display: inline-block; width: .5rem; height: .5rem; border-radius: 50%; background: {GREY}; margin-right: .45rem; }}
 .cl-dot.on {{ background: {ACCENT}; box-shadow: 0 0 0 3px rgba(34,31,195,.15); }}
+[class*="st-key-card_"] {{ border-bottom: 1px solid {LINE}; padding: .45rem 0 .5rem 0; }}
+[class*="st-key-card_"] [data-testid="stBaseButton-tertiary"] p {{ font-size: 1rem !important; font-weight: 500 !important;
+  letter-spacing: -.02em; color: #000; }}
+.cl-track {{ display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; margin: .15rem 0 0 0; font-size: .74rem; }}
+.cl-track b {{ flex: 0 0 1.2rem; height: 1px; background: {LINE}; }}
+.cl-track .st {{ display: inline-flex; align-items: baseline; gap: .3rem; color: {GREY}; white-space: nowrap; }}
+.cl-track .st i {{ width: .5rem; height: .5rem; border-radius: 50%; border: 1px solid {GREY}; display: inline-block; align-self: center; }}
+.cl-track .st em {{ font-style: normal; color: {GREY}; }}
+.cl-track .done {{ color: {INK}; }} .cl-track .done i {{ background: {ACCENT}; border-color: {ACCENT}; }}
+.cl-track .done em {{ color: {DIM}; }}
+.cl-track .now {{ color: #000; font-weight: 500; }} .cl-track .now i {{ border: 2px solid #000; }}
+.cl-track .now em {{ color: {ACCENT}; font-weight: 400; }}
 .cl-th {{ font-size: .66rem; font-weight: 500; color: {DIM}; text-transform: uppercase !important; letter-spacing: .01em;
   border-bottom: 1px solid {INK}; padding-bottom: .2rem; }}
 [class*="st-key-row_"] {{ border-bottom: 1px solid {LINE}; padding: .15rem 0 .25rem 0; }}
@@ -587,9 +599,7 @@ def google_panel() -> None:
     with st.container(key="cl_google"):
         if google.signed_in():
             g1, g2, g3 = st.columns([4, 1, 1], vertical_alignment="center")
-            g1.markdown("<span class='cl-dot on'></span>google connected through google's mcp servers (gmail, drive, docs, "
-                        "sheets). new docs and drafts are made freely; sending and changing a sheet wait for your confirm.",
-                        unsafe_allow_html=True)
+            g1.markdown("<span class='cl-dot on'></span>google connected: gmail, drive, docs and sheets.", unsafe_allow_html=True)
             if g2.button("check tools", width="stretch"):
                 found = []
                 for product in google.SERVERS:
@@ -633,36 +643,50 @@ def google_panel() -> None:
                     st.rerun()
 
 
-def run_panel(live_rows: list) -> None:
-    st.markdown("<p class='cl-section'>run</p>", unsafe_allow_html=True)
-    if not live_rows:
-        st.caption("deploy a workflow to run it on a google sheet or a file.")
-        return
-    names = {s.id: f"{deploy.manifest(s.id, info['live'])['name']} · v{info['live']}" for s, info in live_rows}
-    with st.form("run_form", border=False):
-        r1, r2 = st.columns([2, 3])
-        sid = r1.selectbox("workflow", list(names), format_func=names.get)
-        url = r2.text_input("google sheet (link)", placeholder="https://docs.google.com/spreadsheets/d/...")
-        up = st.file_uploader("or a file (csv or excel)", type=["csv", "xlsx", "xls"])
-        go = st.form_submit_button("run", type="primary")
-    if go:
+@st.dialog("run")
+def run_dialog(sid: str, name: str) -> None:
+    st.markdown(f"run **{html.escape(name)}** on a google sheet or a file. each row is decided by the live version; "
+                "what the rulebook asks for then waits in the outbox.")
+    url = st.text_input("google sheet (link)", placeholder="https://docs.google.com/spreadsheets/d/...",
+                        disabled=not google.signed_in(), help=None if google.signed_in() else "connect google first (connections)")
+    up = st.file_uploader("or a file (csv or excel)", type=["csv", "xlsx", "xls"])
+    if st.button("run", type="primary", width="stretch"):
         try:
             if url.strip():
-                tools = gtools()
-                if tools is None:
-                    raise RuntimeError("sign in with google first")
-                rows, sheet = actions.read_sheet(tools, url)
+                rows, sheet = actions.read_sheet(gtools(), url)
                 run, _ = actions.start(sid, rows, "google sheet", sheet)
             elif up is not None:
                 df = pd.read_csv(up, dtype=str) if up.name.endswith(".csv") else pd.read_excel(up, dtype=str)
                 run, _ = actions.start(sid, df.fillna("").to_dict("records"), f"file {up.name}")
             else:
-                raise RuntimeError("give a sheet link or a file")
-            counts = ", ".join(f"{n} {o}" for o, n in run.counts.items())
-            st.session_state.flash = f"ran {run.rows} rows ({counts}). {len(run.actions)} action(s) in the outbox."
+                st.error("give a sheet link or a file.")
+                return
         except Exception as e:
-            st.session_state.flash = f"run failed: {e}"
+            st.error(f"run failed: {e}")
+            return
+        counts = ", ".join(f"{n} {o}" for o, n in run.counts.items())
+        st.session_state.flash = f"ran {run.rows} rows ({counts}). {len(run.actions)} action(s) wait below."
+        st.session_state.wf_tab_next = "outbox"  # applied before the view control is drawn
         st.rerun()
+
+
+@st.dialog("use the api", width="large")
+def api_dialog(sid: str) -> None:
+    s, info = storage.load(sid), deploy.summary(sid)
+    m = deploy.manifest(sid, info["live"])
+    api = deploy.api_status()
+    url = f"{deploy.api_url(api['port'] if api else API_PORT)}/workflows/{sid}/run"
+    body = json.dumps(example_record(s.workflow), ensure_ascii=False)
+    st.markdown(f"<div class='cl-why'>live v{info['live']} · deployed {html.escape(m['deployed'].replace('T', ' '))} · "
+                f"{m['tests_passed']} tests passed · code sha256 {m['sha256'][:12]}"
+                + ("" if api else " · the api is stopped: start it under connections") + "</div>", unsafe_allow_html=True)
+    st.code(f"curl -X POST {url} -H \"Content-Type: application/json\" -d '{body}'", language="bash")
+    st.code(f"Invoke-RestMethod -Method Post -Uri {url} -ContentType application/json -Body '{body}'", language="powershell")
+    st.caption("several records at once: send {\"records\": [ ... ]}. the answer has the outcome, the reason, the computed "
+               "values, and the message to send when a template is saved for that outcome.")
+    recent = deploy.runs(sid, last=8)
+    if recent:
+        table(pd.DataFrame([{**r, "at": r["at"].replace("T", " ")} for r in reversed(recent)]))
 
 
 KIND = {"report": "report", "draft": "draft", "send": "send", "writeback": "write back"}
@@ -670,10 +694,9 @@ KIND = {"report": "report", "draft": "draft", "send": "send", "writeback": "writ
 
 def outbox_panel() -> None:
     runs = [r for r in actions.recent(12) if r.actions]
-    st.markdown("<p class='cl-section accent'>outbox</p>", unsafe_allow_html=True)
     if not runs:
-        st.caption("each run puts what its rulebook asks for here: reports, drafts, writing results back. "
-                   "nothing leaves until you click.")
+        st.caption("nothing waits. each run puts what its rulebook asks for here: reports, drafts, sending, writing "
+                   "results back. nothing leaves until you click.")
         return
     tools = gtools()
     for n, run in enumerate(runs):
@@ -732,26 +755,19 @@ def outbox_panel() -> None:
                             st.markdown(a.preview["body"])
 
 
-def manage_page(sessions: list[dict]) -> None:
-    st.markdown("<div class='cl-steps'><span class='now'>workflows</span></div><h1 class='cl-title'>manage and deploy</h1>"
-                "<div class='cl-lede'>a deployed rulebook answers requests with the frozen code of one version: no model runs "
-                "at request time, and only a version whose checks are clear and whose approved tests pass can go live.</div>",
-                unsafe_allow_html=True)
-    if st.session_state.get("flash"):
-        st.markdown(f"<div class='cl-flash'>{html.escape(st.session_state.pop('flash'))}</div>", unsafe_allow_html=True)
-
+def api_panel() -> None:
     api = deploy.api_status()
     with st.container(key="cl_api"):
         a1, a2 = st.columns([5, 1], vertical_alignment="center")
         if api:
             a1.markdown(f"<span class='cl-dot on'></span>api running at <code>{deploy.api_url(api['port'])}</code>"
-                        f" &nbsp;·&nbsp; {len(deploy.live_workflows())} live workflow(s)", unsafe_allow_html=True)
+                        f" &nbsp;·&nbsp; {len(deploy.live_workflows())} live workflow(s) answer there", unsafe_allow_html=True)
             if a2.button("stop api", width="stretch"):
                 deploy.stop_api()
                 st.rerun()
         else:
-            a1.markdown(f"<span class='cl-dot'></span>api stopped. live workflows answer on port {API_PORT} while it runs.",
-                        unsafe_allow_html=True)
+            a1.markdown(f"<span class='cl-dot'></span>api stopped. while it runs, other programs on this computer can send "
+                        f"records to live workflows (port {API_PORT}).", unsafe_allow_html=True)
             if a2.button("start api", type="primary", width="stretch"):
                 try:
                     deploy.start_api(API_PORT)
@@ -759,94 +775,148 @@ def manage_page(sessions: list[dict]) -> None:
                     st.session_state.flash = str(e)
                 st.rerun()
 
-    google_panel()
 
-    W = [3.1, 0.9, 1.1, 1.0, 1.0, 1.4, 0.8, 1.6]
-    st.markdown("<p class='cl-section'>your workflows</p>", unsafe_allow_html=True)
-    head = st.columns(W)
-    for col, name in zip(head, ["workflow", "phase", "rulebook", "checks", "tests", "deployed", "requests", ""]):
-        col.markdown(f"<div class='cl-th'>{name}</div>", unsafe_allow_html=True)
-    live_rows = []
-    for x in sessions:
-        try:
-            s = storage.load(x["id"])
-        except Exception:
-            continue
-        wf, sid = s.workflow, s.id
-        key = (sid, wf.version)  # the checklist is run again with today's checks, once per version
-        cache = st.session_state.setdefault("fresh_checks", {})
-        if key not in cache:
-            cache[key] = (deploy.fresh_blocking(wf), deploy.preflight(wf))
-        blocking, problems = cache[key]
-        info = deploy.summary(sid)
-        live = info["live"]
-        with st.container(key=f"row_{sid}"):
-            c = st.columns(W, vertical_alignment="center")
-            if c[0].button(x["title"], key=f"open_{sid}", type="tertiary", help="open this workflow"):
+EARLY = ("intake", "clarify", "best_practices")
+
+
+def workflow_state(s) -> dict:
+    """Where a workflow stands on the way to live, and the one next step."""
+    wf, sid = s.workflow, s.id
+    key = (sid, wf.version)  # the checklist is run again with today's checks, once per version
+    cache = st.session_state.setdefault("fresh_checks", {})
+    if key not in cache:
+        cache[key] = (deploy.fresh_blocking(wf), deploy.preflight(wf))
+    blocking, problems = cache[key]
+    info = deploy.summary(sid)
+    live = info["live"]
+    failing = next((p for p in problems if "regression tests fail" in p), "")
+    if blocking or s.phase in EARLY:
+        nxt = ("interview", f"answer {len(blocking)} open item{'s' if len(blocking) != 1 else ''}" if blocking else "continue the interview",
+               "the checklist still has open items; the interview asks about each one." if blocking else
+               "the interview is not finished yet.")
+    elif not wf.tests:
+        nxt = ("interview", "test it", "run a test round in the chat, review it, and approve it as the regression suite.")
+    elif failing:
+        nxt = ("interview", "fix failing tests", failing)
+    elif live != wf.version and not problems:
+        nxt = ("deploy", f"deploy v{wf.version}", "everything is checked: deploying freezes this version and makes it live.")
+    elif live is not None:
+        nxt = ("run", "run", "run it on a google sheet or a file; what it asks for waits in the outbox.")
+    else:
+        nxt = ("interview", "open", problems[0] if problems else "")
+    steps = [
+        ("interview", not blocking and s.phase not in EARLY,
+         f"{len(blocking)} to answer" if blocking else PHASE_LABEL[s.phase] if s.phase in EARLY else "done"),
+        ("tests", bool(wf.tests) and not failing,
+         "failing" if failing else f"{len(wf.tests)} approved" if wf.tests else "none yet"),
+        ("live", live is not None,
+         f"v{live}" + (f", v{wf.version} ready" if live != wf.version and not problems else "") if live is not None
+         else f"stopped (v{info['versions'][-1]})" if info["versions"] else "not deployed"),
+        ("runs", info["runs"] > 0, f"{info['runs']} request{'s' if info['runs'] != 1 else ''}"),
+    ]
+    return {"next": nxt, "steps": steps, "info": info, "live": live, "problems": problems}
+
+
+def track_html(steps: list) -> str:
+    now = next((i for i, (_, done, _) in enumerate(steps) if not done), len(steps))
+    out = []
+    for i, (name, done, detail) in enumerate(steps):
+        cls = "done" if done else "now" if i == now else "todo"
+        out.append(f"<span class='st {cls}'><i></i>{name}<em>{html.escape(detail)}</em></span>")
+    return "<div class='cl-track'>" + "<b></b>".join(out) + "</div>"
+
+
+def workflow_card(x: dict, s) -> None:
+    st_ = workflow_state(s)
+    sid, wf, live, info = s.id, s.workflow, st_["live"], st_["info"]
+    kind, label, why = st_["next"]
+    with st.container(key=f"card_{sid}"):
+        c1, c2, c3 = st.columns([6, 1.5, 0.45], vertical_alignment="center")
+        with c1:
+            if st.button(x["title"], key=f"open_{sid}", type="tertiary", help="open this workflow"):
                 open_session(sid)
                 show_workflow()
                 st.rerun()
-            c[1].markdown(PHASE_LABEL[s.phase])
-            c[2].markdown(f"v{wf.version} · {sum(len(d.rules) for d in wf.decisions)} rules")
-            c[3].markdown(f"<span class='cl-blue'>{len(blocking)} blocking</span>" if blocking else "clear", unsafe_allow_html=True)
-            c[4].markdown(f"{len(wf.tests)} approved" if wf.tests else "none")
-            if live is None:
-                c[5].markdown("not deployed" if not info["versions"] else f"stopped (v{info['versions'][-1]})")
+            st.markdown(track_html(st_["steps"]), unsafe_allow_html=True)
+        if c2.button(label, key=f"next_{sid}", type="primary", width="stretch"):
+            if kind == "deploy":
+                deploy_session(sid)
+                st.session_state.get("fresh_checks", {}).pop((sid, wf.version), None)
+                st.rerun()
+            elif kind == "run":
+                run_dialog(sid, x["title"])
             else:
-                newer = f" · v{wf.version} ready" if wf.version > live and not problems else ""
-                c[5].markdown(f"<span class='cl-blue'>live v{live}</span>{newer}", unsafe_allow_html=True)
-                live_rows.append((s, info))
-            c[6].markdown(str(info["runs"]))
-            with c[7]:
-                b1, b2 = st.columns([3, 1])
-                if live == wf.version:
-                    b1.button(f"v{wf.version} live", key=f"dep_{sid}", disabled=True, width="stretch")
-                elif b1.button(f"deploy v{wf.version}", key=f"dep_{sid}", type="primary", width="stretch", disabled=bool(problems),
-                               help="; ".join(problems) if problems else "freeze this version and make it live"):
-                    deploy_session(sid)
+                s2 = open_session(sid)
+                engine.refresh_analysis(s2)  # the checklist saved in the workflow can predate today's checks
+                open_items = engine.blocking_issues(s2)
+                if open_items and s2.phase not in EARLY:
+                    s2.phase, s2.question = "clarify", None
+                if open_items:
+                    s2.say(f"{len(open_items)} item(s) are open in the checklist (see the checklist tab). Send any message, "
+                           "for example \"continue\", and I will ask about them one at a time.", "system")
+                    storage.save(s2)
+                show_workflow()
+                st.rerun()
+        with c3.popover("", icon=":material/more_horiz:", width="stretch"):
+            if st.button("open", key=f"o2_{sid}", width="stretch"):
+                open_session(sid)
+                show_workflow()
+                st.rerun()
+            if live is not None:
+                if kind != "run" and st.button(f"run v{live}", key=f"run_{sid}", width="stretch"):
+                    run_dialog(sid, x["title"])
+                if st.button("use the api", key=f"api_{sid}", width="stretch"):
+                    api_dialog(sid)
+            for v in reversed(info["versions"]):
+                if v != live and st.button(f"make v{v} live", key=f"back_{sid}_{v}", width="stretch"):
+                    deploy.set_live(sid, v)
+                    st.session_state.flash = f"{x['title']}: v{v} is live."
                     st.rerun()
-                with b2.popover("", icon=":material/more_horiz:", width="stretch"):
-                    if st.button("open", key=f"o2_{sid}", width="stretch"):
-                        open_session(sid)
-                        show_workflow()
-                        st.rerun()
-                    for v in reversed(info["versions"]):
-                        if v != live and st.button(f"make v{v} live", key=f"back_{sid}_{v}", width="stretch"):
-                            deploy.set_live(sid, v)
-                            st.session_state.flash = f"{x['title']}: v{v} is live."
-                            st.rerun()
-                    if live is not None and st.button("stop answering", key=f"stop_{sid}", width="stretch"):
-                        deploy.set_live(sid, None)
-                        st.session_state.flash = f"{x['title']} no longer answers requests."
-                        st.rerun()
-                    if st.button("delete workflow", key=f"del_{sid}", width="stretch", disabled=live is not None,
-                                 help="stop answering first" if live is not None else None):
-                        delete_dialog(sid, x["title"])
-            if problems and s.phase in ("testing", "complete") and live != wf.version:
-                st.markdown(f"<div class='cl-why'>to deploy: {html.escape(problems[0])}</div>", unsafe_allow_html=True)
+            if live is not None and st.button("stop answering", key=f"stop_{sid}", width="stretch"):
+                deploy.set_live(sid, None)
+                st.session_state.flash = f"{x['title']} no longer answers requests."
+                st.rerun()
+            if st.button("delete workflow", key=f"del_{sid}", width="stretch", disabled=live is not None,
+                         help="stop answering first" if live is not None else None):
+                delete_dialog(sid, x["title"])
+        st.markdown(f"<div class='cl-why'>{html.escape(why)}</div>", unsafe_allow_html=True)
 
-    run_panel(live_rows)
-    outbox_panel()
 
-    st.markdown("<p class='cl-section'>live endpoints</p>", unsafe_allow_html=True)
-    if not live_rows:
-        st.caption("nothing is live yet. a workflow can be deployed once its test round is approved and nothing blocks.")
-    port = api["port"] if api else API_PORT
-    for s, info in live_rows:
-        m = deploy.manifest(s.id, info["live"])
-        with st.expander(f"{m['name']} · live v{info['live']} · {info['runs']} request(s)"):
-            url = f"{deploy.api_url(port)}/workflows/{s.id}/run"
-            body = json.dumps(example_record(s.workflow), ensure_ascii=False)
-            st.markdown(f"<div class='cl-why'>deployed {html.escape(m['deployed'].replace('T', ' '))} · {m['rules']} rules · "
-                        f"{m['tests_passed']} tests passed · code sha256 {m['sha256'][:12]}</div>", unsafe_allow_html=True)
-            st.code(f"curl -X POST {url} -H \"Content-Type: application/json\" -d '{body}'", language="bash")
-            st.code(f"Invoke-RestMethod -Method Post -Uri {url} -ContentType application/json -Body '{body}'",
-                    language="powershell")
-            st.caption("several records at once: send {\"records\": [ ... ]}. the answer has the outcome, the reason, "
-                       "the computed values, and the message to send when a template is saved for that outcome.")
-            recent = deploy.runs(s.id, last=8)
-            if recent:
-                table(pd.DataFrame([{**r, "at": r["at"].replace("T", " ")} for r in reversed(recent)]))
+def manage_page(sessions: list[dict]) -> None:
+    st.markdown("<div class='cl-steps'><span class='now'>workflows</span></div><h1 class='cl-title'>your workflows</h1>"
+                "<div class='cl-lede'>take each workflow from interview to live: answer what is left, approve its tests, "
+                "deploy it, then run it. nothing leaves CLARUM until you confirm.</div>", unsafe_allow_html=True)
+    if st.session_state.get("flash"):
+        st.markdown(f"<div class='cl-flash'>{html.escape(st.session_state.pop('flash'))}</div>", unsafe_allow_html=True)
+
+    waiting = len(actions.pending(actions.recent(12)))
+    conn = "google on" if google.signed_in() else "google off"
+    labels = {"workflows": f"workflows · {len(sessions)}", "outbox": f"outbox · {waiting}" if waiting else "outbox",
+              "connections": f"connections · {conn}"}
+    if "wf_tab_next" in st.session_state:
+        st.session_state.wf_tab = st.session_state.pop("wf_tab_next")
+    tab = st.segmented_control("view", list(labels), format_func=labels.get, key="wf_tab", default="workflows",
+                               label_visibility="collapsed") or "workflows"
+
+    if tab == "workflows":
+        if not sessions:
+            st.caption("no workflow yet: start one with new workflow in the sidebar.")
+        for x in sessions:
+            try:
+                s = storage.load(x["id"])
+            except Exception:
+                continue
+            workflow_card(x, s)
+    elif tab == "outbox":
+        outbox_panel()
+    else:
+        st.markdown("<p class='cl-section'>google</p>", unsafe_allow_html=True)
+        google_panel()
+        st.caption("through google's own mcp servers, with your sign-in. reports become docs in your drive, messages "
+                   "become gmail drafts; sending and changing a sheet wait for your confirm in the outbox.")
+        st.markdown("<p class='cl-section'>local api</p>", unsafe_allow_html=True)
+        api_panel()
+        st.caption("for other programs: each live workflow answers POST /workflows/<id>/run. see use the api in its menu.")
 
 
 if view == "home":

@@ -114,7 +114,7 @@ with sync_playwright() as p:
 
     page = open_app(browser)
     page.locator(".cl-nav", has_text="workflows").click()  # manage and deploy (nothing is deployed for the picture)
-    page.locator(".cl-th").first.wait_for(timeout=30000)
+    page.locator('[class*="st-key-card_"]').first.wait_for(timeout=60000)
     page.wait_for_timeout(2000)
     shot(page, "12_workflows")
     page.close()

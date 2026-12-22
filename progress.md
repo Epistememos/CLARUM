@@ -207,3 +207,11 @@ from `PRICES` is costed at the requested model's price.
   as deterministic code. It reads existing procedures and automates whole processes. CLARUM interviews the expert
   and covers single decisions, with visible checks. The interview, which gets undocumented rules out of an
   expert's head, is the part Poetic does not describe publicly.
+
+## 2026-12-21
+
+- Workflows page reworked to be easier to follow: three views (workflows, outbox with a count, connections), one card
+  per workflow with a track (interview → tests → live → runs) and a single next-step button (answer N open items,
+  test it, fix failing tests, deploy vN, run) with a line saying why. Run opens a small window and lands on the
+  outbox. Answering open items refreshes the workflow's checklist, reopens clarify and leaves a note in its chat.
+

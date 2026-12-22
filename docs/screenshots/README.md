@@ -256,24 +256,32 @@ After *export*, a panel appears above the menu with:
 
 ---
 
-## 12. Workflows: manage and deploy
+## 12. Workflows: from interview to live
 
 ![workflows](12_workflows.png)
 
-Opened from **workflows** in the sidebar. One row per workflow: phase, rulebook version and rules, checklist
-(*clear* or how many items block), approved tests, deployed version and the number of requests it answered.
-- **deploy vN** freezes the current version: its compiled code, the rulebook it came from, and a manifest (when,
-  how many tests passed, the code's sha256). It is greyed out until the code compiles, nothing blocks and every
-  approved regression test passes; hovering it says why (and for a workflow in testing or done, a line under the
-  row names the first reason). Here
-  the two finished workflows can be deployed; the two still in *clarify* cannot.
-- **···**: open the workflow, make an earlier version live again, stop answering, or delete the workflow (only
-  once it no longer answers).
-- **start api / stop api**: the local API (`python -m clarum.serve`, port 8600, this computer only). Each request
-  reads which version is live, so deploying or going back needs no restart.
-- **Live endpoints**, for each deployed workflow: when it was deployed, a ready-to-run request (curl and
-  PowerShell) built from its first approved test, and its latest requests. The answer carries the outcome, the
-  reason, the computed values, and the message to send when a template is saved. No model runs at request time.
+Opened from **workflows** in the sidebar. Three views: **workflows**, **outbox** (with how many actions wait) and
+**connections** (Google and the local API).
+
+**One card per workflow**, with a track of four steps (*interview → tests → live → runs*): a blue dot is done, a
+black ring is the step it is on, and each step says where it stands (*4 to answer*, *7 approved*, *v2*, *14
+requests*). The black button is always the **next step**, explained on the line under the card:
+- **answer N open items**: the checklist (run again with today's checks) still blocks. It opens the workflow on its
+  chat, with the checklist refreshed and a note; any message continues the interview, one question at a time.
+  Here every saved workflow is at this step: checks added since they were finished (which rule wins, list choices
+  no rule mentions) need answers.
+- **test it** / **fix failing tests**: run and approve a test round, or fix what fails.
+- **deploy vN**: everything is checked; deploying freezes this version (code, rulebook, a manifest with the code's
+  sha256) and makes it live. Earlier versions are kept.
+- **run**: a small window takes a Google Sheet link or a file; each row is decided by the live version, and what the
+  rulebook asks for waits in the **outbox**.
+
+**···**: open, run, *use the api* (ready-to-run requests in curl and PowerShell, and the latest requests), make an
+earlier version live, stop answering, delete (only once it no longer answers).
+
+**Outbox**: per run, the reports (new Google Docs, or Markdown files without Google), Gmail drafts, sending them and
+writing results back into the sheet. New Docs and drafts are made on one click; sending and writing back open a
+preview with a confirm button. **Connections**: sign in with Google (once), and start or stop the local API.
 
 A deployed workflow shows **live vN** in its header and in the sidebar.
 
