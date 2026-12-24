@@ -5,8 +5,8 @@ Played by a different model from CLARUM's interviewer, so the two do not share b
 from __future__ import annotations
 
 from clarum.config import Settings
-from clarum.llm import LLM, Ledger
-from clarum.render import rulebook_markdown
+from clarum.llm.client import LLM, Ledger
+from clarum.rulebook.render import rulebook_markdown
 
 from .answer_key import accountable_plan
 

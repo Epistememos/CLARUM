@@ -1,8 +1,8 @@
 import pytest
 
-from clarum import analysis, compiler
-from clarum import expr as X
-from clarum.ir import Rule, Source
+from clarum.rulebook import analysis, compiler
+from clarum.rulebook import expr as X
+from clarum.rulebook.ir import Rule, Source
 
 from fixtures.sample_workflow import expense_workflow
 
@@ -89,7 +89,7 @@ def test_threshold_on_derived_date_value_is_covered():
 
 
 def test_null_source_fields_are_accepted():
-    from clarum.ir import InputField
+    from clarum.rulebook.ir import InputField
     i = InputField(id="x", type="integer", source={"origin": "expert", "quote": None, "url": None})
     assert i.source.url == "" and i.source.quote == ""
 

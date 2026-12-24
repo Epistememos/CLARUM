@@ -1,5 +1,6 @@
 """The simulated expert's answer key encodes IRS Publication 463 correctly, and the scorer works (no API calls)."""
-from clarum import analysis, compiler, engine
+from clarum.interview import Session
+from clarum.rulebook import analysis, compiler
 
 from simulated_expert.answer_key import accountable_plan
 from simulated_expert.expert import BASE, GAPS
@@ -19,7 +20,7 @@ EXPECTED = {
 
 def test_answer_key_matches_the_irs_rules():
     key = accountable_plan()
-    assert not engine.analysis.blocking(analysis.analyze(key)[0])  # complete by CLARUM's own checklist
+    assert not analysis.blocking(analysis.analyze(key)[0])  # complete by CLARUM's own checklist
     code = compiler.load(compiler.compile_workflow(key))
     for name, _, records in GAPS:
         got = [code.run({**BASE, **r})["outcome"] for r in records]
@@ -27,7 +28,7 @@ def test_answer_key_matches_the_irs_rules():
 
 
 def test_scorer_gives_full_marks_to_the_answer_key_itself():
-    s = engine.Session()
+    s = Session()
     s.workflow = accountable_plan()
     sc = score(s)
     assert sc["agreement"] == 1.0 and sc["gaps_caught"] == sc["gaps_total"] == 7 and sc["inputs_match"]

@@ -70,29 +70,37 @@ The offline tests run on every push (GitHub Actions); they need no API key.
 ## Architecture
 
 ```
+app.py              the entry point: page setup, sidebar, current page
 clarum/
-  ir.py        formal workflow model (single source of truth)
-  expr.py      safe, whitelisted expression language for conditions/formulas
-  compiler.py  model -> standalone Python module (+ pytest file); deterministic
-  analysis.py  completeness checklist (structure, traceability, boundary-case coverage)
-  engine.py    session, phases, LLM turns, guardrails on every change
-  testing.py   tester model / compiled code / judge / expert review / approval
-  prompts.py   system prompts (non-technical vs technical expert, domain packs)
-  llm.py       Claude client: structured JSON, cost ledger, hard budget stop
-  render.py    readable rulebook (Markdown)
-  messages.py  message templates per result, filled by code from each case
-  ontology.py  shared ontology of business assets: model-proposed mapping, merged and validated by code
-  export.py    PDF, Obsidian vaults (rulebook + shared ontology), code, tests, zip
-  guard.py     PII masking, verbatim-quote check
-  storage.py   JSON sessions (pause / resume)
-  deploy.py    freeze a checked, tested version; live version, going back, request log
-  reports.py   report templates (per run or per case), filled by code from the results
-  actions.py   runs and the outbox: reports, drafts, sending, writing back; what needs a person to confirm
-  google.py    Google sign-in and calls to Google's Workspace MCP servers (Gmail, Drive, Docs, Sheets)
-  serve.py     local HTTP API for deployed workflows (standard library only)
-  ui_components.py  Claude-style sidebar (recents, search, settings, budget), Obsidian-style force graph (inline JS)
-app.py         Streamlit test UI
+  config.py         settings, model prices, data folders
+  storage.py        saved sessions (JSON), usage totals
+  lifecycle.py      where a workflow stands on its way to live, its next step; deploy, reopen, delete
+  rulebook/         the formal rulebook and everything computed from it; no model is called here
+    ir.py           the workflow model (single source of truth)
+    expr.py         safe, whitelisted expression language for conditions and formulas
+    analysis.py     the checklist: structure, traceability, boundary-case coverage
+    compiler.py     model -> standalone Python module (+ pytest file); deterministic
+    render.py       readable rulebook (Markdown)
+    messages.py     message templates per result     reports.py   report templates per run or per case
+    refs.py         which elements use which others
+  llm/              client.py: structured JSON, cost ledger, budget stop     prompts.py: system prompts and schemas
+  interview/        session.py: the state of one interview     flow.py: where each answer goes
+    interviewer.py  one turn of the model     context.py: what it is shown     traces.py: the steps in the chat
+    changes.py      the guardrails on every change     guard.py: PII masking, verbatim quotes, "no"
+    suggestions.py  best practices     rounds.py: test rounds and review     templates.py: drafting and saving templates
+  deployment/       checks.py: what a version must pass     registry.py: frozen versions, going back, request log
+                    serve.py: the local HTTP API (standard library only)     api.py: starting and stopping it
+  ontology/         store.py: the shared assets, validated by code     mapping.py: the model's proposal     graph.py
+  export/           obsidian.py, pdf.py, bundle.py (everything in one zip)
+  actions/          outbox.py: runs, and what needs a person to confirm     google.py: sign-in, MCP calls     sheets.py
+  ui/               the Streamlit app: state.py, theme.py, widgets.py, sidebar.py, components.py, art.py
+    pages/          home, workflows, outbox, connections, an open workflow, and the windows (dialogs.py)
+    tabs/           one module per tab of an open workflow
+    assets/         the stylesheets and the browser code (.css, .js)
 ```
+
+A package imports only from those it builds on: `rulebook` from none, `deployment` only from `rulebook` (so nothing that
+runs in production can reach a model), `ui` from all. `tests/unit/test_architecture.py` checks it.
 
 The model has these elements: **inputs** (the input contract), **terms** (glossary), **derived values** (formulas),
 **decisions** (decision tables with `unique` / `first` / `collect` hit policies, so tables can feed other tables),
@@ -109,7 +117,7 @@ Deploying: the *workflows* page (in the sidebar) lists every workflow with its p
 tests and deployed version. *Deploy* freezes the current version (its compiled code, the rulebook it came from,
 and a manifest with the code's sha256), but only when the code compiles, nothing blocks in the checklist and every
 approved regression test passes. Earlier versions are kept, so going back is one click. *Start api* runs
-`python -m clarum.serve` on port 8600, listening on this computer only: `GET /workflows` lists what is live,
+`python -m clarum.deployment.serve` on port 8600, listening on this computer only: `GET /workflows` lists what is live,
 `POST /workflows/<id>/run` takes one record (or `{"records": [...]}`) and returns the outcome, the reason, the
 computed values and the message to send. No model runs at request time, and every request is logged.
 

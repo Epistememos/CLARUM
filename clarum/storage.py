@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from .config import SESSIONS_DIR
-from .engine import Session
+from .interview.session import Session
 
 
 def save(s: Session) -> None:

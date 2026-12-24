@@ -1,0 +1,7 @@
+.cl-q { font-family: $SANS; text-transform: lowercase; color: $ACCENT; font-weight: 500; letter-spacing: -.025em;
+  min-height: 1.45em; margin: .35rem 0 0 0; font-size: 1.12rem; line-height: 1.3; }
+.cl-q .a { font-weight: 400; font-size: .7rem; letter-spacing: .01em; text-transform: uppercase; margin-left: .6rem; color: #8A8984;
+  transition: opacity .4s; white-space: nowrap; }
+.cl-q .c { display: inline-block; width: 1px; height: 1em; margin-left: 2px; vertical-align: -.12em; background: #A3A1E8;
+  animation: clblink 1s steps(1) infinite; }
+@keyframes clblink { 50% { opacity: 0; } }

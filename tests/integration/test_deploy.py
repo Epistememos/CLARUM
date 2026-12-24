@@ -5,8 +5,9 @@ import urllib.request
 
 import pytest
 
-from clarum import deploy, serve
-from clarum.ir import TestCase as Case
+from clarum.deployment import registry, serve
+from clarum.deployment.checks import run_checks
+from clarum.rulebook.ir import TestCase as Case
 
 from fixtures.sample_workflow import expense_workflow
 
@@ -16,8 +17,8 @@ FINE = {"amount": "20", "has_receipt": "yes", "category": "travel", "expense_dat
 
 @pytest.fixture(autouse=True)
 def tmp_deployments(tmp_path, monkeypatch):
-    monkeypatch.setattr(deploy, "DEPLOY_DIR", tmp_path)
-    deploy._CACHE.clear()
+    monkeypatch.setattr(registry, "DEPLOY_DIR", tmp_path)
+    registry._CACHE.clear()
 
 
 def approved_workflow(version=3):
@@ -28,48 +29,54 @@ def approved_workflow(version=3):
     return wf
 
 
+def blocked_workflow():
+    wf = approved_workflow()
+    next(i for i in wf.inputs if i.id == "category").follows_general_rules = []  # 'travel' and 'meals' now block
+    return wf
+
+
 def test_nothing_is_deployed_without_approved_tests_or_with_blocking_items():
     wf = expense_workflow()
-    assert any("no approved regression tests" in p for p in deploy.preflight(wf, []))
-    assert any("blocking" in p for p in deploy.preflight(approved_workflow(), [{"severity": "blocking"}]))
-    with pytest.raises(deploy.DeployError):
-        deploy.deploy("w1", wf, [])
-    assert deploy.live_version("w1") is None
+    assert any("no approved regression tests" in p for p in run_checks(wf).problems)
+    assert any("blocking" in p for p in run_checks(blocked_workflow()).problems)
+    with pytest.raises(registry.DeployError):
+        registry.deploy("w1", wf)
+    assert registry.live_version("w1") is None
 
 
 def test_a_failing_regression_test_blocks_the_deploy():
     wf = approved_workflow()
     wf.tests[0].expected_outcome = "approve"  # the code says reject
-    problems = deploy.preflight(wf, [])
+    problems = run_checks(wf).problems
     assert problems and "1 of 2 regression tests fail" in problems[0]
 
 
 def test_deploy_freezes_the_version_and_answers_with_it():
     wf = approved_workflow(version=3)
-    m = deploy.deploy("w1", wf, [])
+    m = registry.deploy("w1", wf)
     assert m["version"] == 3 and m["tests_passed"] == 2 and len(m["sha256"]) == 64
-    assert deploy.live_version("w1") == 3
-    out = deploy.run("w1", LATE)
+    assert registry.live_version("w1") == 3
+    out = registry.run("w1", LATE)
     assert out["outcome"] == "reject" and out["version"] == 3
-    assert deploy.runs("w1")[-1]["outcome"] == "reject"
-    assert deploy.summary("w1")["runs"] == 1
+    assert registry.runs("w1")[-1]["outcome"] == "reject"
+    assert registry.summary("w1")["runs"] == 1
 
 
 def test_going_back_and_stopping():
-    deploy.deploy("w1", approved_workflow(version=3), [])
-    deploy.deploy("w1", approved_workflow(version=4), [])
-    assert deploy.versions("w1") == [3, 4] and deploy.live_version("w1") == 4
-    deploy.set_live("w1", 3)
-    assert deploy.run("w1", FINE)["version"] == 3
-    deploy.set_live("w1", None)
-    with pytest.raises(deploy.DeployError):
-        deploy.run("w1", FINE)
-    with pytest.raises(deploy.DeployError):
-        deploy.set_live("w1", 9)
+    registry.deploy("w1", approved_workflow(version=3))
+    registry.deploy("w1", approved_workflow(version=4))
+    assert registry.versions("w1") == [3, 4] and registry.live_version("w1") == 4
+    registry.set_live("w1", 3)
+    assert registry.run("w1", FINE)["version"] == 3
+    registry.set_live("w1", None)
+    with pytest.raises(registry.DeployError):
+        registry.run("w1", FINE)
+    with pytest.raises(registry.DeployError):
+        registry.set_live("w1", 9)
 
 
 def test_the_api_runs_one_record_or_many():
-    deploy.deploy("w1", approved_workflow(), [])
+    registry.deploy("w1", approved_workflow())
     srv = serve.make_server(0)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{srv.server_address[1]}"
@@ -92,9 +99,8 @@ def test_the_api_runs_one_record_or_many():
 
 
 def test_a_stale_checklist_cannot_let_a_blocked_version_through():
-    wf = approved_workflow()
-    next(i for i in wf.inputs if i.id == "category").follows_general_rules = []  # 'travel' and 'meals' now block
-    problems = deploy.preflight(wf, [])  # the caller passes no blocking item, as an old saved checklist would
+    wf = blocked_workflow()
+    problems = run_checks(wf).problems  # nothing saved is trusted: the checklist runs again
     assert problems and "blocking" in problems[0]
-    with pytest.raises(deploy.DeployError):
-        deploy.deploy("w1", wf, [])
+    with pytest.raises(registry.DeployError):
+        registry.deploy("w1", wf)

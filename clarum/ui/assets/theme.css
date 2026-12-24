@@ -1,0 +1,205 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter+Tight:ital,wght@0,400;0,500;1,400&display=swap");
+html, body, .stApp, p, li, label, input, textarea, button, table, td, th, h1, h2, h3, h4, h5, h6,
+[data-testid="stMarkdownContainer"], [data-testid="stCaptionContainer"] { font-family: $SANS !important; }
+.stApp { font-size: 14px; letter-spacing: -.005em; }
+/* type scale: 400 regular, 500 medium for headings and rare emphasis; headings big, tight and close-set */
+h1, h2, h3, h4, h5, h6 { font-weight: 500 !important; color: #000 !important; letter-spacing: -.035em !important; line-height: 1.05 !important; }
+b, strong, th { font-weight: 500 !important; }
+/* lowercase everywhere (display only: copied text and data keep their case); small labels are upper case */
+body *, body *::placeholder { text-transform: lowercase !important; }
+.cl-section, .cl-steps, .cl-steps *, .cl-brand, .cl-issue b, .cl-card-title code, [data-testid="stMarkdownContainer"] th,
+[data-testid="stTab"] p { text-transform: uppercase !important; }
+
+/* density: small gaps and paddings everywhere */
+.block-container { padding: 1rem 2rem 1.5rem 2rem !important; max-width: 1280px; }
+[data-testid="stVerticalBlock"] { gap: .5rem; }
+[data-testid="stHorizontalBlock"] { gap: .75rem; }
+[data-testid="stMarkdownContainer"], [data-testid="stCaptionContainer"] { margin-bottom: 0 !important; }
+[data-testid="stMarkdownContainer"] p { margin-bottom: .3rem; line-height: 1.45; }
+[data-testid="stMarkdownContainer"] p:last-child, [data-testid="stCaptionContainer"] p:last-child { margin-bottom: 0; }
+[data-testid="stMarkdownContainer"] ul, [data-testid="stMarkdownContainer"] ol { margin: 0 0 .4rem 0; padding-left: 1.2rem; }
+[data-testid="stMarkdownContainer"] li { margin: 0 0 .1rem 0; line-height: 1.45; }
+header[data-testid="stHeader"] { background: transparent; height: 2rem; }
+
+/* the header: eyebrow trail, big tight title, the poem in blue, then a hairline rule */
+.cl-steps { font-size: .7rem; letter-spacing: .01em; color: $GREY; margin: 0 0 .45rem 0; font-weight: 500; }
+.cl-steps span { margin-right: .9rem; white-space: nowrap; }
+.cl-steps i { font-style: normal; margin-right: .2rem; }
+.cl-steps .now { color: $INK; }
+.cl-steps .now::before { content: ""; display: inline-block; width: .5rem; height: .5rem; border-radius: 50%;
+  background: $ACCENT; margin-right: .35rem; vertical-align: .02rem; }
+.cl-title { font-size: 2.3rem !important; margin: 0 !important; padding: 0 !important; }
+.st-key-cl_head { border-bottom: 1px solid $INK; padding-bottom: .55rem; }
+.cl-art { text-align: center; line-height: 0; }
+.cl-art.right { text-align: right; }
+
+/* eyebrow section labels: a dot, then small upper-case words */
+p.cl-section { font-size: .72rem !important; font-weight: 500; letter-spacing: .01em; color: $INK; margin: .7rem 0 .1rem 0 !important; line-height: 1.3; }
+.cl-section::before { content: ""; display: inline-block; width: .45rem; height: .45rem; border-radius: 50%;
+  background: $INK; margin-right: .4rem; vertical-align: .05rem; }
+.cl-section.accent::before { background: $ACCENT; }
+[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] * { color: $DIM !important; font-size: .78rem !important; }
+[data-testid="stCaptionContainer"] p { margin-bottom: .1rem; line-height: 1.4; }
+
+/* tabs: small upper-case words, a black underline under the open one */
+[data-testid="stTabs"] [role="tablist"] { gap: 1.3rem; border-bottom: 1px solid $LINE; }
+[data-testid="stTabs"] [role="tablist"]::after { display: none; }
+[data-testid="stTab"] { height: 2rem !important; }
+[data-testid="stTab"] p { font-size: .72rem !important; font-weight: 500 !important; letter-spacing: .01em; color: $GREY; }
+[data-testid="stTab"][aria-selected="true"] p, [data-testid="stTab"]:hover p { color: #000 !important; }
+[data-testid="stTab"] .react-aria-SelectionIndicator { background: #000 !important; height: 2px !important; }
+[data-testid="stTabs"] [role="tabpanel"] { padding-top: .55rem; }
+
+/* buttons: pills. primary black, secondary light grey; the accent on hover */
+[data-testid^="stBaseButton"] { border-radius: 999px !important; min-height: 2rem !important; padding: .2rem .95rem !important;
+  border: none !important; box-shadow: none !important; }
+[data-testid^="stBaseButton"] p { font-size: .82rem !important; font-weight: 500 !important; letter-spacing: -.01em; }
+[data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primaryFormSubmit"] { background: #000 !important; }
+[data-testid="stBaseButton-primary"] *, [data-testid="stBaseButton-primaryFormSubmit"] * { color: #fff !important; }
+[data-testid="stBaseButton-primary"]:hover, [data-testid="stBaseButton-primaryFormSubmit"]:hover { background: $ACCENT !important; }
+[data-testid="stBaseButton-secondary"], [data-testid="stBaseButton-secondaryFormSubmit"] { background: #DEDDD8 !important; color: #000 !important; }
+[data-testid="stBaseButton-secondary"]:hover, [data-testid="stBaseButton-secondaryFormSubmit"]:hover { background: #000 !important; }
+[data-testid="stBaseButton-secondary"]:hover *, [data-testid="stBaseButton-secondaryFormSubmit"]:hover * { color: #fff !important; }
+[data-testid="stBaseButton-secondary"]:disabled, [data-testid="stBaseButton-primary"]:disabled { background: #E9E8E4 !important; }
+[data-testid="stBaseButton-secondary"]:disabled *, [data-testid="stBaseButton-primary"]:disabled * { color: #A9A8A3 !important; }
+
+/* inputs: white fields, hairline border, square corners */
+[data-baseweb="input"], [data-baseweb="textarea"], [data-baseweb="select"] > div { background: #fff !important; border-radius: 3px !important; }
+[data-testid="stWidgetLabel"] p { font-size: .76rem !important; color: $DIM; }
+[data-baseweb="select"] > div, [data-baseweb="input"], [data-testid="stNumberInputContainer"] { min-height: 2rem !important; }
+[data-baseweb="select"] > div > div { padding-top: .1rem !important; padding-bottom: .1rem !important; font-size: .85rem; }
+[data-baseweb="input"] input { padding-top: .3rem !important; padding-bottom: .3rem !important; font-size: .85rem; }
+[data-testid="stSidebar"] [data-testid="stVerticalBlock"] { gap: .4rem; }
+[data-testid="stFileUploaderDropzone"] { background: #fff; border: 1px dashed #CFCEC8; border-radius: 3px; padding: .6rem .8rem; }
+
+/* expanders: a hairline above, no box */
+[data-testid="stExpander"] details { border: none !important; border-top: 1px solid $LINE !important; border-radius: 0 !important; background: transparent !important; }
+[data-testid="stExpander"] summary { padding: .3rem 0 !important; min-height: 0 !important; }
+[data-testid="stExpander"] { margin: 0 !important; }
+[data-testid="stExpander"] summary p { font-size: .85rem; }
+[data-testid="stExpander"] summary:hover p, [data-testid="stExpander"] summary:hover svg { color: $ACCENT !important; fill: $ACCENT; }
+[data-testid="stExpanderDetails"] { padding: 0 0 .6rem 0 !important; }
+
+/* markdown (the rulebook): a rule above each section, compact tables with horizontal hairlines only */
+[data-testid="stMarkdownContainer"] h1 { font-size: 1.75rem !important; margin: .2rem 0 .35rem 0 !important; padding: 0 !important; }
+[data-testid="stMarkdownContainer"] h2 { font-size: 1.2rem !important; margin: 1rem 0 .35rem 0 !important; padding: .45rem 0 0 0 !important;
+  border-top: 1px solid $INK; }
+[data-testid="stMarkdownContainer"] h3 { font-size: 1rem !important; margin: .7rem 0 .25rem 0 !important; padding: 0 !important; }
+[data-testid="stMarkdownContainer"] h4 { font-size: .9rem !important; margin: .5rem 0 .2rem 0 !important; padding: 0 !important; }
+[data-testid="stMarkdownContainer"] table { border-collapse: collapse; width: 100%; margin: .2rem 0 .6rem 0; font-size: .82rem; }
+[data-testid="stMarkdownContainer"] th, [data-testid="stMarkdownContainer"] td { border: none !important;
+  border-bottom: 1px solid $LINE !important; padding: .3rem .6rem .3rem 0 !important; line-height: 1.35; vertical-align: top; text-align: left; }
+[data-testid="stMarkdownContainer"] th { font-size: .68rem; color: $DIM; border-bottom: 1px solid $INK !important; }
+[data-testid="stMarkdownContainer"] code { font-family: $MONO !important; font-size: .8em; background: $PANEL; color: $INK;
+  padding: .05em .3em; border-radius: 2px; }
+[data-testid="stMarkdownContainer"] blockquote { border-left: 2px solid $ACCENT; margin: .3rem 0; padding: .1rem 0 .1rem .7rem; color: $DIM; }
+[data-testid="stCode"] pre, [data-testid="stCode"] code { font-family: $MONO !important; font-size: .78rem !important; }
+[data-testid="stCode"] * { text-transform: none !important; }  /* code is shown exactly as it runs */
+
+/* chat as a terminal transcript: > prompt, dots for replies, thoughts and actions, ⎿ results in mono */
+.cc-log { font-size: .88rem; }
+.cc-row { display: flex; gap: .6rem; margin: 0 0 .55rem 0; line-height: 1.5; color: $INK; }
+.cc-dot { flex: 0 0 .7rem; font-size: .62rem; padding-top: .2rem; }
+.cc-dot.say { color: $INK; } .cc-dot.thought, .cc-dot.note { color: $GREY; }
+.cc-dot.action, .cc-dot.check { color: $ACCENT; } .cc-dot.error { color: $RED; }
+.cc-body { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.cc-user { background: $PANEL; border-left: 2px solid #000; padding: .4rem .7rem; color: $INK; }
+.cc-user .cc-gt { flex: 0 0 .7rem; color: $GREY; font-family: $MONO; }
+.cc-title { font-weight: 500; }
+.cc-title.thought { color: $GREY; font-style: italic; font-weight: 400; }
+.cc-out { color: $DIM; white-space: pre-wrap; font-family: $MONO; font-size: .74rem; line-height: 1.5; }
+.cc-out.thought { font-style: italic; }
+.cc-note { color: $DIM; }
+.cc-log code { font-family: $MONO !important; background: transparent !important; color: $ACCENT !important; padding: 0 !important; font-size: .8rem !important; }
+.cc-empty { text-align: center; color: $DIM; font-size: .88rem; line-height: 1.5; max-width: 34rem; margin: 0 auto; }
+.cc-why { font-size: .78rem; color: $DIM; margin: 0 0 .2rem 1.3rem; }
+.cc-why span { font-family: $MONO; margin-right: .4rem; }
+/* answer options: a numbered list with hairlines, black on hover */
+.st-key-cc_opts { gap: 0 !important; margin-left: 1.3rem; border-top: 1px solid $LINE; }
+.st-key-cc_opts button { justify-content: flex-start !important; background: transparent !important; border: none !important;
+  border-bottom: 1px solid $LINE !important; border-radius: 0 !important; padding: .3rem .1rem !important; min-height: 0 !important; }
+.st-key-cc_opts button > div, .st-key-cc_opts button [data-testid="stMarkdownContainer"] { justify-content: flex-start !important;
+  width: 100%; text-align: left !important; }
+.st-key-cc_opts button p { font-size: .88rem !important; font-weight: 400 !important; color: $INK !important; }
+.st-key-cc_opts button:hover { background: transparent !important; }
+.st-key-cc_opts button:hover p { color: $ACCENT !important; }
+[data-testid="stChatInput"] { background: #fff !important; border: 1px solid $INK !important; border-radius: 3px !important; }
+[data-testid="stChatInput"] > div { border: none !important; background: transparent !important; }
+[data-testid="stChatInput"] textarea { font-size: .9rem !important; }
+[data-testid="stChatInputSubmitButton"] { background: #000 !important; border-radius: 999px !important; }
+[data-testid="stChatInputSubmitButton"] svg { fill: #fff !important; color: #fff !important; }
+
+/* checklist issues: rows divided by hairlines, an upper-case tag */
+.cl-issue { border-bottom: 1px solid $LINE; padding: .35rem 0; margin: 0; font-size: .86rem; line-height: 1.45; }
+.cl-issue b { font-size: .66rem; letter-spacing: .02em; color: $GREY; margin-right: .5rem; }
+.cl-issue.blocking b { color: $ACCENT; }
+.cl-issue.blocking b::before { content: ""; display: inline-block; width: .4rem; height: .4rem; border-radius: 50%;
+  background: $ACCENT; margin-right: .3rem; vertical-align: .05rem; }
+
+/* cards: black, square, a small blue square in the top-right corner */
+.cl-card { position: relative; background: $CARD; color: #F7F7F7; padding: .7rem 2rem .75rem .9rem; margin-top: .5rem;
+  font-size: .86rem; line-height: 1.45; }
+.cl-card::after { content: ""; position: absolute; top: 0; right: 0; width: .7rem; height: .7rem; background: $ACCENT; }
+.cl-card * { color: #F7F7F7 !important; }
+.cl-card code { background: transparent !important; color: $SOFT !important; font-family: $MONO !important; }
+.cl-card-title { font-size: 1.05rem; font-weight: 500; letter-spacing: -.02em; display: block; margin-bottom: .25rem; }
+.cl-card-title code { font-size: .68rem; margin-left: .3rem; color: $SOFT !important; }
+
+/* home: the poem set large and tight, then usage tiles (black, a blue square in the corner) */
+.cl-poem p { font-size: 1.12rem !important; font-weight: 400; letter-spacing: -.012em; line-height: 1.5 !important; color: #3A3934;
+  margin: 0 0 .9rem 0 !important; }
+.cl-poem p.blue { color: $ACCENT; margin-bottom: 0 !important; }
+.cl-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .6rem; margin-bottom: .4rem; }
+.cl-tile { position: relative; background: $CARD; color: #F7F7F7; padding: .55rem .7rem .65rem .7rem; min-height: 5.6rem;
+  display: flex; flex-direction: column; justify-content: space-between; }
+.cl-tile::after { content: ""; position: absolute; right: 0; bottom: 0; width: .65rem; height: .65rem; background: $ACCENT; }
+.cl-tile .num { font-size: 2.5rem; font-weight: 500; letter-spacing: -.055em; line-height: 1; color: #fff; }
+.cl-tile .cap { font-size: .78rem; line-height: 1.25; color: #D9D8D3; padding-right: .8rem; }
+
+/* workflows page */
+.cl-lede { color: $ACCENT; font-size: 1rem; letter-spacing: -.012em; line-height: 1.4; margin: .35rem 0 .2rem 0; max-width: 46rem; }
+.cl-flash { border-left: 2px solid $ACCENT; background: #ECECFA; padding: .35rem .7rem; font-size: .86rem; }
+.st-key-cl_api, .st-key-cl_google { background: $PANEL; border-left: 2px solid #000; padding: .35rem .7rem; margin-top: .4rem; }
+.st-key-cl_api p, .st-key-cl_google p { font-size: .86rem; }
+.cl-tag { font-size: .64rem; font-weight: 500; text-transform: uppercase !important; letter-spacing: .01em; color: $DIM;
+  border: 1px solid $LINE; padding: .05rem .35rem; border-radius: 999px; white-space: nowrap; }
+.cl-tag.confirm { color: $ACCENT; border-color: $ACCENT; }
+[class*="st-key-act_"] { border-bottom: 1px solid $LINE; padding: .1rem 0; }
+[class*="st-key-act_"] p { font-size: .84rem; }
+.cl-dot { display: inline-block; width: .5rem; height: .5rem; border-radius: 50%; background: $GREY; margin-right: .45rem; }
+.cl-dot.on { background: $ACCENT; box-shadow: 0 0 0 3px rgba(34,31,195,.15); }
+[class*="st-key-card_"] { border-bottom: 1px solid $LINE; padding: .45rem 0 .5rem 0; }
+[class*="st-key-card_"] [data-testid="stBaseButton-tertiary"] p { font-size: 1rem !important; font-weight: 500 !important;
+  letter-spacing: -.02em; color: #000; }
+.cl-track { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; margin: .15rem 0 0 0; font-size: .74rem; }
+.cl-track b { flex: 0 0 1.2rem; height: 1px; background: $LINE; }
+.cl-track .st { display: inline-flex; align-items: baseline; gap: .3rem; color: $GREY; white-space: nowrap; }
+.cl-track .st i { width: .5rem; height: .5rem; border-radius: 50%; border: 1px solid $GREY; display: inline-block; align-self: center; }
+.cl-track .st em { font-style: normal; color: $GREY; }
+.cl-track .done { color: $INK; } .cl-track .done i { background: $ACCENT; border-color: $ACCENT; }
+.cl-track .done em { color: $DIM; }
+.cl-track .now { color: #000; font-weight: 500; } .cl-track .now i { border: 2px solid #000; }
+.cl-track .now em { color: $ACCENT; font-weight: 400; }
+.cl-th { font-size: .66rem; font-weight: 500; color: $DIM; text-transform: uppercase !important; letter-spacing: .01em;
+  border-bottom: 1px solid $INK; padding-bottom: .2rem; }
+[class*="st-key-row_"] { border-bottom: 1px solid $LINE; padding: .15rem 0 .25rem 0; }
+[class*="st-key-row_"] p { font-size: .84rem; }
+.cl-blue { color: $ACCENT; }
+.cl-why { font-size: .76rem; color: $DIM; }
+[data-testid="stBaseButton-tertiary"] { padding: 0 !important; min-height: 0 !important; justify-content: flex-start !important; }
+[data-testid="stBaseButton-tertiary"] p { font-size: .88rem !important; color: $INK; text-align: left; }
+[data-testid="stBaseButton-tertiary"]:hover p { color: $ACCENT !important; }
+.cl-steps .live { color: $ACCENT; margin-left: .4rem; }
+.cl-steps .live::before { content: ""; display: inline-block; width: .5rem; height: .5rem; border-radius: 50%;
+  background: $ACCENT; box-shadow: 0 0 0 3px rgba(34,31,195,.15); margin-right: .35rem; vertical-align: .02rem; }
+
+/* sidebar: one component fills it (brand row, menu, recents, budget row). Streamlit's own header is hidden;
+   the panel icon in the brand row presses its collapse button. */
+[data-testid="stSidebarHeader"] { display: none !important; }
+[data-testid="stSidebarUserContent"] { padding: .65rem .7rem .65rem .7rem !important; }
+[data-testid="stSidebarContent"] { overflow: hidden !important; }
+[data-testid="stDialog"] [data-testid="stVerticalBlock"] { gap: .45rem; }
+.cl-swatch { display: inline-block; width: .7em; height: .7em; border-radius: 50%; margin: 0 .3em 0 .9em; vertical-align: -.02em; }
+.cl-legend { font-size: .76rem; color: $DIM; }
+.st-key-exports { background: $PANEL; padding: .5rem .7rem; border-left: 2px solid #000; }
+[data-testid="stSegmentedControl"] button p { font-size: .78rem !important; }

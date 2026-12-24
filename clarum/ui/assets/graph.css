@@ -1,0 +1,9 @@
+.cl-graph { position: relative; width: 100%; border: 1px solid #E4E3DE; overflow: hidden; background: $BG; }
+.cl-focusbar { position: absolute; top: 10px; left: 12px; right: 12px; display: none; align-items: baseline; gap: 10px;
+  font-family: $SANS; text-transform: lowercase; pointer-events: none; }
+.cl-focusbar .nm { font-size: 15px; font-weight: 500; letter-spacing: -.02em; color: #000; }
+.cl-focusbar .in { font-size: 11.5px; color: #8A8984; }
+.cl-focusbar button { margin-left: auto; pointer-events: auto; border: none; border-radius: 999px; background: #000; color: #fff;
+  font: inherit; font-size: 12px; font-weight: 500; padding: 4px 12px; cursor: pointer; }
+.cl-focusbar button:hover { background: $ACCENT; }
+.cl-graph canvas { display: block; cursor: grab; }

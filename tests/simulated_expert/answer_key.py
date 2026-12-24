@@ -21,7 +21,7 @@ POLICY choices of the expert's company:
 - The company does not use per diem allowances, so the per diem exception does not apply.
 - A late report is reported as wages even if documents are also missing (lateness cannot be fixed later).
 """
-from clarum.ir import Decision, Derived, InputField, Meta, Outcome, Rule, Source, Workflow
+from clarum.rulebook.ir import Decision, Derived, InputField, Meta, Outcome, Rule, Source, Workflow
 
 S = Source(origin="expert", quote="IRS Publication 463 (2025)")
 

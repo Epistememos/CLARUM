@@ -15,7 +15,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 
-from clarum import engine, storage, testing  # noqa: E402
+from clarum import storage  # noqa: E402
+from clarum.interview import (Message, Question, Session, TestRun, apply_changes, approve_round,  # noqa: E402
+                              blocking_issues, refresh_analysis, rerun)
 from fixtures.sample_workflow import expense_workflow  # noqa: E402
 
 DESCRIPTION = (
@@ -50,17 +52,17 @@ def quote_for(element_id: str) -> str:
     return QUOTES.get(element_id, "Receipts are mandatory above 50 EUR")
 
 
-def build(session_id: str, title: str) -> engine.Session:
-    s = engine.Session(id=session_id, title=title)
+def build(session_id: str, title: str) -> Session:
+    s = Session(id=session_id, title=title)
     s.turn = 1
-    s.transcript.append(engine.Message(role="expert", text=DESCRIPTION, turn=1))
+    s.transcript.append(Message(role="expert", text=DESCRIPTION, turn=1))
     wf = expense_workflow()
     wf.meta.name = title
-    engine.apply_changes(s, _changes(wf, quote_for), set())
+    apply_changes(s, _changes(wf, quote_for), set())
     return s
 
 
-def interview() -> engine.Session:
+def interview() -> Session:
     s = build("demo_interview", "demo: expense report check")
     # the analyst assumed the 200 EUR threshold includes exactly 200: mark it inferred so it must be confirmed
     for d in s.workflow.decisions:
@@ -69,9 +71,9 @@ def interview() -> engine.Session:
                 r.certainty, r.source.origin = "inferred", "llm_inference"
                 r.source.quote = "assumed 200 EUR itself is flagged"
     s.phase = "clarify"
-    engine.refresh_analysis(s)
+    refresh_analysis(s)
     s.say("Thanks. I've drafted the rulebook: 5 inputs, 2 decision tables and 3 outcomes. One point is still my assumption.")
-    s.question = engine.Question(
+    s.question = Question(
         text="An entertainment expense of exactly 200 EUR: should it be flagged for the finance manager?",
         why="Your description says \"200 EUR or more\", but thresholds are often meant as strictly above. The code needs one answer.",
         options=["Yes, 200 EUR and above", "No, only above 200 EUR"], targets=["flag_entertainment"])
@@ -79,9 +81,9 @@ def interview() -> engine.Session:
     return s
 
 
-def tested() -> engine.Session:
+def tested() -> Session:
     s = build("demo_tested", "demo: expense report check (tested)")
-    engine.refresh_analysis(s)
+    refresh_analysis(s)
     s.phase = "testing"
     base = {"amount": "120.00", "has_receipt": "yes", "category": "travel", "expense_date": "2025-03-01", "submission_date": "2025-03-10"}
     cases = [
@@ -103,19 +105,19 @@ def tested() -> engine.Session:
                      fix_suggestion="Say explicitly in the rulebook that a late report is rejected even when it would be flagged.",
                      expert_answer="Correct result is reject")
         run.append(c)
-    s.test_runs = [engine.TestRun(round=1, cases=run, summary="7 cases, 6 agreed, 1 wording issue fixed with the expert.")]
+    s.test_runs = [TestRun(round=1, cases=run, summary="7 cases, 6 agreed, 1 wording issue fixed with the expert.")]
     for k, c in enumerate(run, 1):
         c["name"] = f"R1.{k:02d} {c['name']}"
-    testing.rerun(s)
+    rerun(s)
     s.say("Test round 1: 7 cases, 6 agreed, 1 to review with you.", "system")
     s.say("Should a late entertainment expense be flagged or rejected?", "clarum")
     s.turn += 1
-    s.transcript.append(engine.Message(role="expert", text="Rejected. Lateness always wins.", turn=s.turn))
-    testing.approve_round(s)
+    s.transcript.append(Message(role="expert", text="Rejected. Lateness always wins.", turn=s.turn))
+    approve_round(s)
     return s
 
 
 if __name__ == "__main__":
     for s in (interview(), tested()):
         storage.save(s)
-        print(f"saved {s.id}: phase={s.phase}, blocking={len(engine.blocking_issues(s))}, tests={len(s.workflow.tests)}")
+        print(f"saved {s.id}: phase={s.phase}, blocking={len(blocking_issues(s))}, tests={len(s.workflow.tests)}")

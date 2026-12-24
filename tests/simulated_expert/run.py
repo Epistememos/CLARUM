@@ -17,9 +17,10 @@ import sys
 import time
 from pathlib import Path
 
-from clarum import analysis, compiler, engine
 from clarum.config import Settings
-from clarum.llm import BudgetExceeded, LLMError
+from clarum.interview import Session, blocking_issues, handle_expert_message, refresh_analysis
+from clarum.llm.client import BudgetExceeded, LLMError
+from clarum.rulebook import analysis, compiler
 
 from .answer_key import accountable_plan
 from .expert import BASE, GAPS, OPENING, SimulatedExpert
@@ -27,12 +28,12 @@ from .expert import BASE, GAPS, OPENING, SimulatedExpert
 OUT = Path(__file__).resolve().parent / "results"
 
 
-def interview(max_turns: int, settings: Settings, expert: SimulatedExpert, log) -> tuple[engine.Session, str]:
-    s = engine.Session(settings=settings, title="simulated expert: accountable plan")
+def interview(max_turns: int, settings: Settings, expert: SimulatedExpert, log) -> tuple[Session, str]:
+    s = Session(settings=settings, title="simulated expert: accountable plan")
     dialogue = [("expert", OPENING)]
     nudges = 0
     try:
-        engine.handle_expert_message(s, OPENING)
+        handle_expert_message(s, OPENING)
         for _ in range(max_turns):
             if s.phase != "clarify":
                 return s, "core complete" if s.phase == "best_practices" else f"phase {s.phase}"
@@ -47,7 +48,7 @@ def interview(max_turns: int, settings: Settings, expert: SimulatedExpert, log) 
                 text = expert.answer(dialogue, q.text, q.why, q.options)
             dialogue.append(("expert", text))
             log(f"  turn {s.turn}: {('Q: ' + q.text[:160]) if q else '(no question)'}\n           A: {text[:200]}")
-            engine.handle_expert_message(s, text)
+            handle_expert_message(s, text)
         return s, "core complete" if s.phase == "best_practices" else f"turn limit ({max_turns})"
     except BudgetExceeded as e:
         return s, f"budget reached: {e}"
@@ -55,7 +56,7 @@ def interview(max_turns: int, settings: Settings, expert: SimulatedExpert, log) 
         return s, f"API error: {e}"
 
 
-def score(s: engine.Session) -> dict:
+def score(s: Session) -> dict:
     key = accountable_plan()
     key_code = compiler.load(compiler.compile_workflow(key))
     try:
@@ -100,18 +101,18 @@ def score(s: engine.Session) -> dict:
         "clarum_inputs": [i.id for i in wf.inputs],
         "clarum_rules": {d.id: [f"{r.id}: {' and '.join(r.when) or 'always'} -> {r.output}" for r in d.rules] for d in wf.decisions},
         "still_inferred": sorted(e.id for _, e in wf.elements() if e.certainty == "inferred"),
-        "blocking_left": [i["message"] for i in engine.blocking_issues(s)],
+        "blocking_left": [i["message"] for i in blocking_issues(s)],
     }
 
 
 def rescore() -> None:
     """Score every saved run again from the rulebook it stored (after a scoring fix). No API calls."""
-    from clarum.ir import Workflow
+    from clarum.rulebook.ir import Workflow
     for p in sorted(OUT.glob("*.json")):
         r = json.loads(p.read_text(encoding="utf-8"))
-        s = engine.Session()
+        s = Session()
         s.workflow = Workflow.model_validate(r["rulebook"])
-        engine.refresh_analysis(s)
+        refresh_analysis(s)
         before = r["score"].get("agreement")
         r["score"] = score(s)
         p.write_text(json.dumps(r, indent=1, ensure_ascii=False), encoding="utf-8")

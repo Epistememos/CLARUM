@@ -1,7 +1,8 @@
 """Message templates: drafted by the model, saved by the expert, filled by code."""
-from clarum import analysis, compiler, engine, messages
-from clarum.ir import MessageTemplate
-from clarum.llm import LLM
+from clarum import interview
+from clarum.llm.client import LLM
+from clarum.rulebook import analysis, compiler, messages
+from clarum.rulebook.ir import MessageTemplate
 
 from fixtures.sample_workflow import expense_workflow
 
@@ -9,7 +10,7 @@ LATE = {"amount": "500", "has_receipt": "yes", "category": "travel", "expense_da
 
 
 def session():
-    s = engine.Session()
+    s = interview.Session()
     s.workflow = expense_workflow()
     return s
 
@@ -26,7 +27,7 @@ def test_template_is_filled_by_code():
 
 def test_expert_saves_a_message_and_it_is_used():
     s = session()
-    errors = engine.save_message(s, "reject", "the employee", "Expense rejected", "Rejected because: {reasons}")
+    errors = interview.save_message(s, "reject", "the employee", "Expense rejected", "Rejected because: {reasons}")
     assert not errors
     o = next(o for o in s.workflow.outcomes if o.id == "reject")
     assert o.message.subject == "Expense rejected" and o.certainty == "confirmed"
@@ -34,13 +35,13 @@ def test_expert_saves_a_message_and_it_is_used():
     result = compiler.load(compiler.compile_workflow(s.workflow)).run(LATE)
     assert messages.for_result(s.workflow, result)["body"] == "Rejected because: Late submissions are rejected"
 
-    assert not engine.save_message(s, "reject", "", "", "")  # an empty body removes it
+    assert not interview.save_message(s, "reject", "", "", "")  # an empty body removes it
     assert next(o for o in s.workflow.outcomes if o.id == "reject").message is None
 
 
 def test_unknown_placeholder_is_refused_and_flagged():
     s = session()
-    errors = engine.save_message(s, "reject", "{employee_email}", "x", "Dear {name}")
+    errors = interview.save_message(s, "reject", "{employee_email}", "x", "Dear {name}")
     assert errors and "{employee_email}" in errors[0] and "{name}" in errors[0]
     wf = expense_workflow()
     wf.outcomes[0].message = MessageTemplate(body="{nope}")
@@ -56,6 +57,6 @@ def test_drafts_stay_out_of_the_rulebook_until_saved(monkeypatch):
     monkeypatch.setattr(LLM, "__init__", lambda self, settings, ledger: None)
     monkeypatch.setattr(LLM, "call", lambda self, **kw: reply)
     v0 = s.workflow.version
-    engine.draft_messages(s)
+    interview.draft_messages(s)
     assert set(s.message_drafts) == {"reject"}
     assert s.workflow.version == v0 and all(o.message is None for o in s.workflow.outcomes)

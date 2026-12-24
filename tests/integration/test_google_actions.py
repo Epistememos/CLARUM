@@ -5,8 +5,11 @@ from pydantic import BaseModel
 from mcp.server import MCPServer
 from mcp.server.mcpserver import Context
 
-from clarum import actions, deploy, engine, google, reports
-from clarum.ir import MessageTemplate, ReportTemplate, TestCase as Case
+from clarum import interview
+from clarum.actions import google, outbox, sheets
+from clarum.deployment import registry
+from clarum.rulebook import reports
+from clarum.rulebook.ir import MessageTemplate, ReportTemplate, TestCase as Case
 
 from fixtures.sample_workflow import expense_workflow
 
@@ -63,9 +66,9 @@ def fake_google():
 
 @pytest.fixture(autouse=True)
 def tmp_dirs(tmp_path, monkeypatch):
-    monkeypatch.setattr(deploy, "DEPLOY_DIR", tmp_path / "deployments")
-    monkeypatch.setattr(actions, "RUNS_DIR", tmp_path / "runs")
-    deploy._CACHE.clear()
+    monkeypatch.setattr(registry, "DEPLOY_DIR", tmp_path / "deployments")
+    monkeypatch.setattr(outbox, "RUNS_DIR", tmp_path / "runs")
+    registry._CACHE.clear()
 
 
 def workflow_with_actions():
@@ -105,8 +108,8 @@ def test_a_tool_is_found_by_its_name_or_reported_with_what_the_server_offers():
 
 def test_run_report_figures_come_from_the_results():
     wf = workflow_with_actions()
-    deploy.deploy("w1", wf, [])
-    results = [deploy.run("w1", r) for r in (LATE, FINE, LATE)]
+    registry.deploy("w1", wf)
+    results = [registry.run("w1", r) for r in (LATE, FINE, LATE)]
     title, body = reports.render_run(wf.reports[0], wf, [LATE, FINE, LATE], results)
     assert body.startswith("3 lines: 2 rejected (67%), 1,020 in all.")
     assert "| 1 | 500 |" in body and "Late submissions are rejected" in body
@@ -116,15 +119,15 @@ def test_run_report_figures_come_from_the_results():
 
 
 def test_the_expert_saves_a_report_and_bad_placeholders_are_refused():
-    s = engine.Session()
+    s = interview.Session()
     s.workflow = expense_workflow()
     v = s.workflow.version
-    assert engine.save_report(s, "Monthly summary", "{total} lines", "run", [], "the controller", "{count:reject} of {total}") == []
+    assert interview.save_report(s, "Monthly summary", "{total} lines", "run", [], "the controller", "{count:reject} of {total}") == []
     assert [r.id for r in s.workflow.reports] == ["monthly_summary"] and s.workflow.version == v + 1
     assert s.changelog[-1].kind == "report" and s.changelog[-1].by == "expert"
-    errors = engine.save_report(s, "bad", "t", "run", [], "", "{count:maybe}")
+    errors = interview.save_report(s, "bad", "t", "run", [], "", "{count:maybe}")
     assert errors and "unknown placeholder" in errors[0]
-    assert engine.save_report(s, "monthly_summary", "", "run", [], "", "") == []  # an empty body removes it
+    assert interview.save_report(s, "monthly_summary", "", "run", [], "", "") == []  # an empty body removes it
     assert s.workflow.reports == []
 
 
@@ -132,60 +135,91 @@ def test_the_expert_saves_a_report_and_bad_placeholders_are_refused():
 
 def test_a_run_on_a_sheet_plans_reports_drafts_and_a_writeback():
     tools, log = fake_google()
-    deploy.deploy("w1", workflow_with_actions(), [])
-    rows, sheet = actions.read_sheet(tools, "https://docs.google.com/spreadsheets/d/SHEET123/edit#gid=0")
-    assert sheet == {"spreadsheet_id": "SHEET123", "columns": 5, "rows": 2} and rows[0]["amount"] == "500"
-    run, results = actions.start("w1", rows, "google sheet", sheet)
+    registry.deploy("w1", workflow_with_actions())
+    rows, sheet = sheets.read(tools, "https://docs.google.com/spreadsheets/d/SHEET123/edit#gid=0")
+    assert sheet == {"spreadsheet_id": "SHEET123", "columns": 5, "row_numbers": [2, 3]} and rows[0]["amount"] == "500"
+    run, results = outbox.start("w1", rows, "google sheet", sheet)
     assert run.counts == {"reject": 1, "approve": 1}
     kinds = [a.kind for a in run.actions]
     assert kinds == ["report", "report", "draft", "send", "writeback"]
     wb = run.actions[-1].preview
     assert wb["range"] == "F1:G3" and wb["values"][0] == ["clarum result", "clarum reason"]
 
-    report = actions.do(run, run.actions[0].id, tools)
+    report = outbox.do(run, run.actions[0].id, tools)
     assert report.status == "done" and report.result.endswith("/document/d/doc-1/edit")
     assert "1 rejected (50%)" in log["docs"][0]["content"] and log["docs"][0]["type"] == "text/markdown"
 
-    draft = actions.do(run, run.actions[2].id, tools)
+    draft = outbox.do(run, run.actions[2].id, tools)
     assert draft.status == "done" and draft.result == "d-1"
     assert log["drafts"][0]["to"] is None and log["drafts"][0]["body"].startswith("For: the employee")
 
 
 def test_sending_and_writing_back_need_a_person_and_google_asks_too():
     tools, log = fake_google()
-    deploy.deploy("w1", workflow_with_actions(), [])
-    rows, sheet = actions.read_sheet(tools, "SHEET123")
-    run, _ = actions.start("w1", rows, "google sheet", sheet)
+    registry.deploy("w1", workflow_with_actions())
+    rows, sheet = sheets.read(tools, "SHEET123")
+    run, _ = outbox.start("w1", rows, "google sheet", sheet)
     wb = run.actions[-1]
     with pytest.raises(PermissionError):
-        actions.do(run, wb.id, tools)  # nobody confirmed
+        outbox.do(run, wb.id, tools)  # nobody confirmed
     assert log["updates"] == []
     # even if the code tried, Google's own confirmation question is answered no without a person's confirm
     with pytest.raises(google.ToolError, match="update_values"):
         tools.call("sheets", "update_values", {"spreadsheet_id": "S", "range": "A1", "values": [["x"]]})
     assert log["updates"] == [] and tools.confirmations == ["Change this spreadsheet?"]
-    assert actions.do(run, wb.id, tools, confirmed=True).status == "done"
+    assert outbox.do(run, wb.id, tools, confirmed=True).status == "done"
     assert log["updates"][0]["range"] == "F1:G3" and log["updates"][0]["values"][1][0] == "reject"
     assert tools.confirmations[-1] == "Change this spreadsheet?"
 
 
 def test_a_send_waits_for_its_draft_and_an_address():
     tools, log = fake_google()
-    deploy.deploy("w1", workflow_with_actions(), [])
-    run, _ = actions.start("w1", [LATE], "upload")
+    registry.deploy("w1", workflow_with_actions())
+    run, _ = outbox.start("w1", [LATE], "upload")
     send = next(a for a in run.actions if a.kind == "send")
-    assert actions.do(run, send.id, tools, confirmed=True).error.endswith("create the draft first")
-    actions.do(run, next(a for a in run.actions if a.kind == "draft").id, tools)
-    assert "no email address" in actions.do(run, send.id, tools, confirmed=True).error  # "the employee" is a role
+    assert outbox.do(run, send.id, tools, confirmed=True).error.endswith("create the draft first")
+    outbox.do(run, next(a for a in run.actions if a.kind == "draft").id, tools)
+    assert "no email address" in outbox.do(run, send.id, tools, confirmed=True).error  # "the employee" is a role
     assert log["sent"] == []
 
 
 def test_without_google_reports_are_written_here_and_cancelling_a_draft_cancels_its_send():
-    deploy.deploy("w1", workflow_with_actions(), [])
-    run, _ = actions.start("w1", [LATE, FINE], "upload")
-    report = actions.do(run, run.actions[0].id, None)
+    registry.deploy("w1", workflow_with_actions())
+    run, _ = outbox.start("w1", [LATE, FINE], "upload")
+    report = outbox.do(run, run.actions[0].id, None)
     assert report.status == "done" and report.result.endswith(".md")
     draft = next(a for a in run.actions if a.kind == "draft")
-    actions.cancel(run, draft.id)
-    assert {a.kind: a.status for a in actions.load(run.id).actions if a.kind in ("draft", "send")} == {"draft": "cancelled", "send": "cancelled"}
-    assert [a.title for _, a in actions.pending(actions.recent())] == [run.actions[1].title]
+    outbox.cancel(run, draft.id)
+    assert {a.kind: a.status for a in outbox.load(run.id).actions if a.kind in ("draft", "send")} == {"draft": "cancelled", "send": "cancelled"}
+    assert [a.title for _, a in outbox.pending(outbox.recent())] == [run.actions[1].title]
+
+
+def test_blank_rows_and_unnamed_columns_keep_every_result_on_its_own_row():
+    class Sheet:  # a blank line between the two cases, and a note beyond the last named column
+        def call_with(self, *_):
+            return {"values": [COLS, list(LATE.values()), [], [*FINE.values(), "a note"]]}
+
+    rows, sheet = sheets.read(Sheet(), "SHEET123")
+    assert len(rows) == 2 and sheet["row_numbers"] == [2, 4]
+    plan = sheets.writeback(sheet, [{"outcome": "reject", "reason": "late"}, {"outcome": "approve", "reason": "fine"}])
+    assert plan["range"] == "G1:H4"  # right of the note, not over it
+    assert plan["values"] == [["clarum result", "clarum reason"], ["reject", "late"], ["", ""], ["approve", "fine"]]
+
+
+def test_every_row_of_a_run_is_decided_by_the_same_version(monkeypatch):
+    registry.deploy("w1", workflow_with_actions())
+    newer = workflow_with_actions()
+    newer.version = 3
+    registry.deploy("w1", newer)
+    registry.set_live("w1", 2)
+    real, used = registry.run, []
+
+    def run(workflow_id, record, version=None):  # another version goes live while the rows are running
+        out = real(workflow_id, record, version)
+        used.append(out["version"])
+        registry.set_live("w1", 3)
+        return out
+
+    monkeypatch.setattr(registry, "run", run)
+    outbox.start("w1", [LATE, FINE], "upload")
+    assert used == [2, 2]

@@ -180,13 +180,13 @@ Not committed yet:
 From the 2026-12-10 review, most serious first.
 
 1. A best-practice suggestion is marked rejected when the model only asks a follow-up question, before the
-   expert has decided (`engine._answer_suggestion`).
+   expert has decided (`interview/suggestions.py`).
 2. (fixed 2026-12-15) The regression suite could save an outcome the expert said was wrong.
 3. (fixed 2026-12-15) The quote check was weak, and "confirmed" was granted whatever the expert answered. Still
    a heuristic: an answer that disagrees without starting with "no" is not caught.
-4. When a call pauses twice (web search), the earlier part of the answer is dropped (`llm.LLM.call`).
+4. When a call pauses twice (web search), the earlier part of the answer is dropped (`llm/client.py`).
 5. A failed model call leaves the expert's message with no reply, and retrying duplicates it. Errors other than
-   API and budget errors are not saved (`app.act`).
+   API and budget errors are not saved (`ui/state.py`).
 6. The budget is checked before each call only, so one call can go past it.
 
 Minor: the chat jumps to the bottom on every rerun; a fallback model missing
@@ -215,3 +215,20 @@ from `PRICES` is costed at the requested model's price.
   test it, fix failing tests, deploy vN, run) with a line saying why. Run opens a small window and lands on the
   outbox. Answering open items refreshes the workflow's checklist, reopens clarify and leaves a note in its chat.
 
+## 2026-12-24
+
+- Refactor: `clarum/` is now packages (rulebook, llm, interview, deployment, ontology, export, actions, ui) and `app.py`
+  went from 1,250 lines to an entry point. Imports only go down the layers and none is hidden in a function any more;
+  a test checks both. Styles and browser code are real `.css` and `.js` files. The API command is now
+  `python -m clarum.deployment.serve`.
+- Logic made sounder on the way:
+  - writing back to a sheet: with a blank row in the data, the results below it landed one row too high, and a value
+    beyond the last named column could be written over. Each result now goes on the row its case came from;
+  - a run names its version once: a deploy in the middle of a run can no longer mix two versions;
+  - the deploy checks are data (blocking, failing, tests, error), no longer recognised by the words of a message;
+  - stopping the API ends a process only while the API answers (an old pid may belong to another program);
+  - a live workflow cannot be deleted (it was only the button that prevented it);
+  - the next step, reopening, deploying and deleting moved out of the page into `lifecycle.py`, with tests.
+- 65 tests (8 new). Old and new code compared on the four saved workflows: same prompts, message to the model,
+  checklist, compiled code, rulebook and graph; same text on 20 views; 20 browser steps on throwaway copies. No paid
+  model call and no Google call was made after the refactor.

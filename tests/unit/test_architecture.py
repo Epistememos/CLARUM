@@ -1,0 +1,44 @@
+"""The layers of clarum/: a package imports only what is listed for it, so no import has to be hidden to avoid a cycle."""
+import ast
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2] / "clarum"
+MAY_IMPORT = {
+    "config": set(),
+    "rulebook": set(),  # no model call, no file: the rest is built on it
+    "llm": {"config", "rulebook"},
+    "deployment": {"config", "rulebook"},  # what runs in production never reaches a model
+    "actions": {"config", "rulebook", "deployment"},
+    "interview": {"config", "rulebook", "llm"},
+    "storage": {"config", "interview"},
+    "ontology": {"config", "rulebook", "llm", "interview"},
+    "export": {"config", "rulebook", "interview", "ontology", "storage"},
+    "lifecycle": {"interview", "deployment", "ontology", "storage"},
+    "ui": {"config", "rulebook", "llm", "interview", "deployment", "actions", "ontology", "export", "storage", "lifecycle"},
+}
+
+
+def imported_layers(path):
+    package = ("clarum",) + path.relative_to(ROOT).parts[:-1]
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.ImportFrom) and node.level:
+            target = package[: len(package) - node.level + 1] + tuple((node.module or "").split(".") if node.module else ())
+            for name in [target] if len(target) > 1 else [target + (a.name,) for a in node.names]:
+                yield name[1]
+
+
+def test_every_import_goes_down_a_layer():
+    wrong = []
+    for path in ROOT.rglob("*.py"):
+        layer = path.relative_to(ROOT).parts[0].removesuffix(".py")
+        if layer == "__init__":
+            continue
+        wrong += [f"{path.relative_to(ROOT)} imports {x}" for x in imported_layers(path) if x not in MAY_IMPORT[layer] | {layer}]
+    assert not wrong, wrong
+
+
+def test_no_import_of_our_own_is_hidden_in_a_function():
+    hidden = [f"{path.relative_to(ROOT)}:{node.lineno}" for path in ROOT.rglob("*.py")
+              for fn in ast.walk(ast.parse(path.read_text(encoding="utf-8"))) if isinstance(fn, ast.FunctionDef)
+              for node in ast.walk(fn) if isinstance(node, ast.ImportFrom) and node.level]
+    assert not hidden, hidden

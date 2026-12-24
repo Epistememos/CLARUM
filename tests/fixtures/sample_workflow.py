@@ -1,5 +1,5 @@
 """A small hand-written workflow used by the tests (no LLM needed)."""
-from clarum.ir import Decision, Derived, InputField, Meta, Outcome, Rule, Source, Term, Workflow
+from clarum.rulebook.ir import Decision, Derived, InputField, Meta, Outcome, Rule, Source, Term, Workflow
 
 S = Source(origin="expert", quote="test")
 
