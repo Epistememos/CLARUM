@@ -20,6 +20,7 @@ def tmp_data(tmp_path, monkeypatch):
 
 def saved(wf, phase="complete"):
     s = Session(id="w1", workflow=wf, phase=phase)
+    storage.delete(s.id)
     storage.save(s)
     return s
 
@@ -52,7 +53,7 @@ def test_the_next_step_follows_the_checks():
 def test_open_items_reopen_the_interview():
     s = saved(blocked_workflow())
     assert lifecycle.reopen_for_open_items(s) == 1
-    assert storage.load("w1").phase == "clarify" and "1 item(s) are open" in s.transcript[-1].text
+    assert s.phase == "clarify" and "1 item(s) are open" in s.transcript[-1].text
     ready = saved(approved_workflow())
     assert lifecycle.reopen_for_open_items(ready) == 0 and ready.phase == "complete" and not ready.transcript
 

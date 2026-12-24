@@ -15,7 +15,7 @@ def handle_expert_message(s: Session, text: str) -> None:
     s.turn += 1
     if s.title == "New workflow" and s.phase == "intake":
         s.title = text.strip().split("\n")[0][:60]
-    s.transcript.append(Message(role="expert", text=text, turn=s.turn))
+    s.transcript.append(Message(role="expert", text=text, turn=s.turn, author=s.speaker))
 
     if s.phase == "complete":
         s.phase = "clarify"

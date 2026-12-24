@@ -10,6 +10,9 @@
   color: $INK; cursor: pointer; background: transparent; border: none; padding: 0; }
 .cl-icon:hover { background: $HOVER; }
 .cl-icon.gear:hover { color: $ACCENT; }
+.cl-me { width: 24px; height: 24px; margin-left: 4px; border-radius: 50%; border: none; padding: 0; background: $ACCENT; color: #fff; font: inherit;
+  font-size: 11.5px; font-weight: 500; text-transform: uppercase; cursor: pointer; }
+.cl-me:hover { background: #000; }
 .cl-nav { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 6px; cursor: pointer; }
 .cl-nav:hover { background: $HOVER; }
 .cl-nav.new { background: $HOVER; font-weight: 500; }

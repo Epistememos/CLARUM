@@ -2,7 +2,7 @@
 
     .venv\\Scripts\\python scripts\\demo_sessions.py
     .venv\\Scripts\\streamlit run app.py --server.port 8502
-    .venv\\Scripts\\python scripts\\screenshots.py [base_url] [real_session_id]
+    .venv\\Scripts\\python scripts\\screenshots.py [base_url] [real_session_id] [account]
 """
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8502"
+USER = sys.argv[3] if len(sys.argv) > 3 else None  # an account without a password; default: the first one
 REAL = sys.argv[2] if len(sys.argv) > 2 else None  # optional: id of a real session to capture too
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "docs" / "screenshots"
@@ -28,6 +29,12 @@ def open_app(browser, session: str | None = None):
     # 2x pixels: stays sharp when GitHub shrinks it; reduced motion: the rotating quote is shown whole, never mid-typing
     page = browser.new_page(viewport={"width": W, "height": H}, device_scale_factor=2, reduced_motion="reduce")
     page.goto(BASE + (f"/?session={session}" if session else "/"))
+    page.locator(".cl-login, .cl-side").first.wait_for(timeout=30000)
+    if page.locator(".cl-login").count():
+        accounts = page.locator('[data-testid="stButtonGroup"] button')
+        (accounts.filter(has_text=re.compile(USER, re.I)) if USER else accounts).first.click()
+        page.get_by_role("button", name="sign in as").click()
+        page.locator(".cl-side").wait_for(timeout=30000)
     page.locator(".cl-title, .cl-poem").first.wait_for(timeout=30000)  # a workflow, or the home page
     page.wait_for_timeout(2500)  # fonts, svg, graph layout
     return page

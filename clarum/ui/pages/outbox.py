@@ -16,8 +16,8 @@ from ..widgets import markup
 KIND = {"report": "report", "draft": "draft", "send": "send", "writeback": "write back"}
 
 
-def render() -> None:
-    runs = [r for r in outbox.recent() if r.actions]
+def render(mine: set[str]) -> None:
+    runs = [r for r in outbox.recent() if r.actions and r.workflow_id in mine]
     if not runs:
         st.caption("nothing waits. each run puts what its rulebook asks for here: reports, drafts, sending, writing "
                    "results back. nothing leaves until you click.")

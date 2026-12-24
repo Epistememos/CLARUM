@@ -21,6 +21,7 @@ def render(s: Session, titles: dict[str, str]) -> None:
         if g2.button("re-map to ontology" if mapped else "map to ontology", width="stretch",
                      help="one model call: link each element of this rulebook to the business assets it is about, reusing assets other rulebooks already defined"):
             state.act(_map, spinner="mapping assets...")
+    titles = {l.session_id: "a colleague's rulebook" for l in o.links} | titles
     if scope == "this rulebook":
         data = graph.graph_for_session(s, o)
         if s.workflow.decisions and not mapped:

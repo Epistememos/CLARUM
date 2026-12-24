@@ -20,10 +20,19 @@ from ..rulebook.ir import Workflow
 Phase = Literal["intake", "clarify", "best_practices", "testing", "test_review", "complete"]
 
 
+class Expert(BaseModel):
+    """Someone who works on this workflow, as the others and the interviewer see them."""
+
+    id: str
+    name: str
+    area: str = ""  # what they know best
+
+
 class Message(BaseModel):
     role: Literal["expert", "clarum", "system", "trace"]
     text: str
     turn: int = 0
+    author: str = ""  # which expert wrote it
     kind: str = ""  # traces: thought | action | check | error
     detail: list[str] = Field(default_factory=list)
 
@@ -35,6 +44,7 @@ class Question(BaseModel):
     targets: list[str] = Field(default_factory=list)
     kind: Literal["interview", "suggestion", "test_review"] = "interview"
     ref: str = ""
+    asked_to: str = ""  # the expert it was passed to; empty: anyone may answer
 
 
 class ChangeLog(BaseModel):
@@ -45,6 +55,7 @@ class ChangeLog(BaseModel):
     id: str
     reason: str = ""
     by: str = "llm"
+    who: str = ""  # the expert whose message or click led to it
     before: dict | None = None
     after: dict | None = None
 
@@ -67,6 +78,10 @@ class TestRun(BaseModel):
 class Session(BaseModel):
     id: str = Field(default_factory=lambda: uuid.uuid4().hex[:10])
     created: str = Field(default_factory=lambda: dt.datetime.now().isoformat(timespec="seconds"))
+    revision: int = 0  # goes up with every save, so that a save never erases somebody else's
+    owner: str = ""  # has the last word in a disagreement; empty: a workflow from before there were accounts
+    people: list[Expert] = Field(default_factory=list)  # empty: open to everyone
+    speaker: str = Field(default="", exclude=True)  # who is acting right now; never saved
     title: str = "New workflow"
     settings: Settings = Field(default_factory=Settings)
     phase: Phase = "intake"
@@ -90,6 +105,9 @@ class Session(BaseModel):
         """A process step shown in the chat: thought (grey), action/check (green), error (rose)."""
         self.transcript.append(Message(role="trace", text=title, kind=kind, detail=detail or [], turn=self.turn))
 
+    def name_of(self, expert_id: str) -> str:
+        return next((p.name for p in self.people if p.id == expert_id), expert_id or "someone")
+
     def say(self, text: str, role: str = "clarum") -> None:
         if text.strip():
             self.transcript.append(Message(role=role, text=text.strip(), turn=self.turn))
@@ -97,6 +115,16 @@ class Session(BaseModel):
 
 def expert_corpus(s: Session) -> str:
     return "\n".join(m.text for m in s.transcript if m.role == "expert")
+
+
+def who_said(s: Session, said) -> str:
+    """The expert whose messages satisfy said(text): the speaker first, then the most recent."""
+    texts: dict[str, list[str]] = {}
+    for m in reversed(s.transcript):
+        if m.role == "expert" and m.author:
+            texts.setdefault(m.author, []).append(m.text)
+    order = sorted(texts, key=lambda a: a != s.speaker)
+    return next((a for a in order if said("\n".join(texts[a]))), "")
 
 
 def latest_expert(s: Session) -> str:

@@ -29,7 +29,9 @@ export default function(component) {
   hide.onclick = () => { const b = document.querySelector('[data-testid="stSidebarCollapseButton"] button'); if (b) b.click(); };
   const gear = icon('gear', 'gear'); gear.title = 'settings';
   gear.onclick = () => setTriggerValue('settings', Date.now());
-  top.append(hide, gear);
+  const me = el('button', 'cl-me', (data.user || '?').slice(0, 1)); me.title = data.user + ' · account';
+  me.onclick = () => setTriggerValue('account', Date.now());
+  top.append(hide, gear, me);
   root.appendChild(top);
 
   // menu rows
@@ -78,7 +80,7 @@ export default function(component) {
       const row = el('div', 'cl-item' + (it.id === data.current ? ' sel' : ''));
       row.title = it.title;
       row.appendChild(el('span', 't', it.title));
-      row.appendChild(el('span', 'ph' + (it.live ? ' live' : ''), it.live ? 'live' : it.phase));
+      row.appendChild(el('span', 'ph' + (it.mine || it.live ? ' live' : ''), it.mine ? 'for you' : it.live ? 'live' : it.phase));
       const more = icon('more', 'more'); more.title = 're-check, skip phase, export';
       more.onclick = (ev) => { ev.stopPropagation(); const b = more.getBoundingClientRect(); openMenu(it, row, b.right - 150, b.bottom + 4); };
       row.appendChild(more);

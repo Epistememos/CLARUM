@@ -91,7 +91,7 @@ def save_report(s: Session, report_id: str, title: str, scope: str, outcomes: li
         return []
     wf.reports = [r for r in wf.reports if r.id != rid] + ([new] if new else [])
     s.changelog.append(ChangeLog(turn=s.turn, version=wf.version + 1, op="upsert" if new else "delete", kind="report", id=rid,
-                                 reason="report saved by the expert" if new else "report removed by the expert", by="expert",
+                                 reason="report saved by the expert" if new else "report removed by the expert", by="expert", who=s.speaker,
                                  before=old.model_dump() if old else None, after=new.model_dump() if new else None))
     wf.version += 1
     s.report_drafts.pop(rid, None)

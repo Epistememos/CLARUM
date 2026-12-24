@@ -14,13 +14,15 @@ def make_llm(s: Session) -> LLM:
 
 
 def model_json(wf: Workflow) -> str:
-    return wf.model_dump_json(exclude={"tests"}, exclude_defaults=False)
+    return wf.model_dump_json(exclude={"tests", "disagreements"}, exclude_defaults=False)
 
 
 def dialogue(s: Session, n: int = 12) -> str:
     lines = []
     for m in [m for m in s.transcript if m.role != "trace"][-n:]:  # traces are for the expert, not the model
         who = {"expert": "EXPERT", "clarum": "CLARUM", "system": "SYSTEM"}[m.role]
+        if m.author and len(s.people) > 1:
+            who += f" ({s.name_of(m.author)})"
         lines.append(f"[turn {m.turn}] {who}: {m.text}")
     return "\n".join(lines)
 
@@ -41,6 +43,18 @@ def interviewer_message(s: Session, expert_text: str, note: str = "") -> str:
     ]
     if s.workflow.rejected:
         parts.append("<rejected_by_expert>\n" + "\n".join(f"- {r.summary}: {r.reason}" for r in s.workflow.rejected) + "\n</rejected_by_expert>")
+    if len(s.people) > 1:
+        speaker = s.name_of(s.speaker)
+        parts.append("<experts>\nSeveral experts work on this rulebook:\n"
+                     + "\n".join(f"- {p.name}" + (f": knows {p.area}" if p.area else "") for p in s.people) + f"""
+{speaker} is speaking now.
+- When {speaker} contradicts something another expert settled, send the change they ask for as usual, and all of it: every rule
+  condition, value and definition it touches, so that the rulebook agrees with itself if it is accepted. Put those ids in as
+  usual; code holds the change and shows it to the other expert, who accepts or refuses it with a button.
+- So never ask anyone whether they agree with it, and do not say the change is made: say it is waiting for the other expert.
+- Your question is for {speaker}: ask about another open point, or nothing (empty text) if there is none.
+- When a change was accepted, bring everything that still says otherwise in line with it.
+</experts>""")
     parts.append(f"<recent_dialogue>\n{dialogue(s)}\n</recent_dialogue>")
     if s.last_errors:
         parts.append("<rejected_changes_from_your_last_turn>\n" + "\n".join(s.last_errors) + "\n</rejected_changes_from_your_last_turn>")

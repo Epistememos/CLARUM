@@ -20,6 +20,11 @@ def section(title: str) -> None:
     markup(f"<p class='cl-section'>{title}</p>")
 
 
+def notice(message: str) -> None:
+    if message:
+        markup(f"<div class='cl-flash'>{html.escape(message)}</div>")
+
+
 def card(title: str, body: str) -> None:
     """A black card. Both parts are HTML."""
     markup(f"<div class='cl-card'><span class='cl-card-title'>{title}</span>{body}</div>")

@@ -5,10 +5,9 @@ import html
 
 import streamlit as st
 
-from ... import storage
 from ...interview import Message, Session, approve_round, handle_expert_message, run_test_round, start_best_practices
 from ...interview.traces import change_lines
-from .. import art, state
+from .. import art, people, state
 from ..components import autoscroll
 from ..widgets import drawing, md_html
 
@@ -27,15 +26,18 @@ def render(s: Session) -> None:
             else:
                 st.markdown(transcript_html(s), unsafe_allow_html=True)
         autoscroll("cc_log", len(s.transcript))
+        people.disagreements(s)
         q = s.question
         if q:
+            people.asked_to(s)
             if q.why:
                 st.markdown(f"<div class='cc-why'><span>⎿</span>{html.escape(q.why)}</div>", unsafe_allow_html=True)
             if q.options:
                 with st.container(key="cc_opts"):
                     for k, opt in enumerate(q.options):
                         if st.button(f"{k + 1}. {opt}", key=f"opt_{s.turn}_{k}", width="stretch"):
-                            state.act(handle_expert_message, opt)
+                            state.act(handle_expert_message, opt, said=opt)
+            people.pass_on(s)
         if s.phase == "best_practices" and q is None:
             if st.button("look for best practices i did not mention", type="primary", width="stretch"):
                 state.act(start_best_practices, spinner="searching...")
@@ -44,13 +46,11 @@ def render(s: Session) -> None:
             if b1.button("run a test round", type="primary" if s.phase == "testing" else "secondary", width="stretch"):
                 state.act(run_test_round, spinner="writing cases, running the code, comparing...")
             if s.test_runs and s.phase == "testing" and b2.button("approve as regression suite", width="stretch"):
-                approve_round(s)
-                storage.save(s)
-                st.rerun()
+                state.act(approve_round)
         placeholder = {"intake": "describe your workflow...", "complete": "anything to change?"}.get(s.phase, "your answer...")
         text = st.chat_input(placeholder)
         if text:
-            state.act(handle_expert_message, text)
+            state.act(handle_expert_message, text, said=text)
 
 
 def _legacy_traces(s: Session) -> list:
@@ -71,10 +71,11 @@ def _legacy_traces(s: Session) -> list:
 
 def transcript_html(s: Session) -> str:
     msgs = s.transcript if any(m.role == "trace" for m in s.transcript) else _legacy_traces(s)
-    rows = []
+    rows, several = [], len({m.author for m in msgs if m.author}) > 1 or len(s.people) > 1
     for m in msgs:
         if m.role == "expert":
-            rows.append(f"<div class='cc-row cc-user'><span class='cc-gt'>&gt;</span><div class='cc-body'>{md_html(m.text)}</div></div>")
+            who = f"<span class='cc-who'>{html.escape(s.name_of(m.author))}</span>" if several and m.author else ""
+            rows.append(f"<div class='cc-row cc-user'><span class='cc-gt'>&gt;</span><div class='cc-body'>{who}{md_html(m.text)}</div></div>")
         elif m.role == "clarum":
             rows.append(f"<div class='cc-row'><span class='cc-dot say'>●</span><div class='cc-body'>{md_html(m.text)}</div></div>")
         elif m.role == "system":

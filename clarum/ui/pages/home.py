@@ -32,7 +32,7 @@ POEM = [  # "mimesis", written for clarum. the last stanza is set in blue.
 
 
 def render(sessions: list[dict]) -> None:
-    usage, o = storage.usage(), store.load()
+    usage, o = storage.usage({x["id"] for x in sessions}), store.load()
     assets = [e for e in o.in_use() if not o.is_category(e)]
     _poem()
     _usage(usage, o, assets)
@@ -60,14 +60,14 @@ def _usage(u: dict, o: store.Ontology, assets: list[str]) -> None:
 
 
 def _rulebooks(sessions: list[dict], u: dict, o: store.Ontology, assets: list[str]) -> None:
-    titles = {x["id"]: x["title"] for x in sessions}
+    titles = {l.session_id: "a colleague's rulebook" for l in o.links} | {x["id"]: x["title"] for x in sessions}
     data = graph.graph_all(o, titles)
     section("all rulebooks")
     if not data["nodes"]:
         st.caption("no rulebook is mapped to the ontology yet. open one, then map it from its graph tab.")
         return
-    mapped = len({l.session_id for l in o.links})
+    mapped = len({l.session_id for l in o.links} & {x["id"] for x in sessions})
     legend("rulebook", "asset", "category", note=f" &nbsp;·&nbsp; {len(assets)} assets, {mapped} of {u['workflows']} rulebooks mapped")
-    explore(data, o, state.current(), titles, key="graph_home", remember="home_sel", height=520, can_open=True,
+    explore(data, o, state.current(), titles, key="graph_home", remember="home_sel", height=520, openable={x["id"] for x in sessions},
             hint="click a node to focus it: a flat map of what it connects to, each line named by its relationship. "
                  "click a neighbour to move on; esc, a click on empty space or back to 3d returns. drag to turn, scroll to zoom.")

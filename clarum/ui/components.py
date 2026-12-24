@@ -19,20 +19,27 @@ from .theme import ACCENT, BG, DIM, INK, css, js
 _component = st.components.v2.component
 _session_list = _component("clarum_session_list", css=css("sidebar"), js=js("sidebar"))
 _force_graph = _component("clarum_force_graph", css=css("graph"), js=js("graph"))
+_cookie = _component("clarum_cookie", js=js("cookie"))
 _autoscroll = _component("clarum_autoscroll", js=js("autoscroll"))
 _rotating_quote = _component("clarum_quote", css=css("quote"), js=js("quote"))
 
 
-def session_list(items: list[dict], current: str | None, foot: dict, art_svg: str = "", view: str = "", key: str = "sessions"):
-    """Claude-style sidebar. Returns triggers: home, manage, open (id), new, action ({id, action}), settings."""
-    return _session_list(data={"items": items, "current": current, "foot": foot, "art": art_svg, "view": view}, key=key,
+def session_list(items: list[dict], current: str | None, foot: dict, art_svg: str = "", view: str = "", user: str = "", key: str = "sessions"):
+    """Claude-style sidebar. Returns triggers: home, manage, account, open (id), new, action ({id, action}), settings."""
+    return _session_list(data={"items": items, "current": current, "foot": foot, "art": art_svg, "view": view, "user": user}, key=key,
                          on_open_change=lambda: None, on_action_change=lambda: None, on_new_change=lambda: None,
-                         on_settings_change=lambda: None, on_home_change=lambda: None, on_manage_change=lambda: None)
+                         on_settings_change=lambda: None, on_home_change=lambda: None, on_manage_change=lambda: None,
+                         on_account_change=lambda: None)
 
 
 def force_graph(graph: dict, height: int = 560, key: str = "graph"):
     colors = {"bg": BG, "ink": INK, "accent": ACCENT, "dim": DIM, "glow": "rgba(34,31,195,.28)", "glow0": "rgba(34,31,195,0)"}
     return _force_graph(data={**graph, "colors": colors, "height": height}, key=key, on_select_change=lambda: None)
+
+
+def cookie(name: str, value: str) -> None:
+    """Keep a value in the browser for a month; an empty one is removed."""
+    _cookie(data={"name": name, "value": value}, key="cookie")
 
 
 def autoscroll(container_key: str, length: int) -> None:

@@ -10,16 +10,19 @@ from ...config import ROOT
 from ...deployment import registry
 from ...interview import Session
 from ...lifecycle import PHASE_LABEL, PHASES
-from .. import art, state
+from .. import art, people, state
 from ..components import rotating_quote
 from ..quotes import QUOTES
 from ..tabs import chat, checklist, code, graph, log, rulebook, tests
-from ..widgets import drawing, markup
+from ..widgets import drawing, markup, notice
 
 
 def render(sessions: list[dict]) -> None:
     s = state.current()
+    people.watch(s)
+    notice(state.pop_notice())
     _header(s)
+    people.row(s)
     _exports(s)
     names = ["chat", "rulebook", "checklist", "tests", "graph", "code", "log"]
     tab = dict(zip(names, st.tabs(names, key="workflow_tab")))
@@ -57,7 +60,8 @@ def _exports(s: Session) -> None:
         e1, e2, e3, e4 = st.columns([2, 2, 4, 1])
         e1.download_button("download all (zip)", files["zip"].read_bytes(), files["zip"].name, width="stretch")
         e2.download_button("rulebook (pdf)", files["rulebook_pdf"].read_bytes(), "rulebook.pdf", width="stretch")
-        folder = files["vault"].parent.relative_to(ROOT).as_posix()
+        folder = files["vault"].parent
+        folder = folder.relative_to(ROOT).as_posix() if folder.is_relative_to(ROOT) else folder
         e3.caption(f"saved in {folder}/ with two obsidian vaults: this rulebook, and the shared ontology of all rulebooks.")
         if e4.button("close", width="stretch"):
             st.session_state.pop("exports", None)

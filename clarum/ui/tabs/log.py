@@ -17,7 +17,7 @@ def render(s: Session) -> None:
                     + "<br>".join(html.escape(e) for e in s.last_errors) + "</div>", unsafe_allow_html=True)
     section("changes")
     if s.changelog:
-        table(pd.DataFrame([{"turn": c.turn, "version": c.version, "by": c.by, "op": c.op, "kind": c.kind,
+        table(pd.DataFrame([{"turn": c.turn, "version": c.version, "by": s.name_of(c.who) if c.who and c.by == "expert" else c.by, "op": c.op, "kind": c.kind,
                              "id": c.id, "reason": c.reason} for c in reversed(s.changelog)]))
     section(f"cost &nbsp; ${s.ledger.total:.4f}")
     if s.ledger.calls:

@@ -73,7 +73,8 @@ The offline tests run on every push (GitHub Actions); they need no API key.
 app.py              the entry point: page setup, sidebar, current page
 clarum/
   config.py         settings, model prices, data folders
-  storage.py        saved sessions (JSON), usage totals
+  storage.py        saved sessions (JSON), one save never erases another, usage totals
+  users.py          accounts on this computer: name, area, optional password
   lifecycle.py      where a workflow stands on its way to live, its next step; deploy, reopen, delete
   rulebook/         the formal rulebook and everything computed from it; no model is called here
     ir.py           the workflow model (single source of truth)
@@ -87,14 +88,15 @@ clarum/
   interview/        session.py: the state of one interview     flow.py: where each answer goes
     interviewer.py  one turn of the model     context.py: what it is shown     traces.py: the steps in the chat
     changes.py      the guardrails on every change     guard.py: PII masking, verbatim quotes, "no"
+    collaboration.py  the experts on a workflow, passing a question on, settling disagreements
     suggestions.py  best practices     rounds.py: test rounds and review     templates.py: drafting and saving templates
   deployment/       checks.py: what a version must pass     registry.py: frozen versions, going back, request log
                     serve.py: the local HTTP API (standard library only)     api.py: starting and stopping it
   ontology/         store.py: the shared assets, validated by code     mapping.py: the model's proposal     graph.py
   export/           obsidian.py, pdf.py, bundle.py (everything in one zip)
   actions/          outbox.py: runs, and what needs a person to confirm     google.py: sign-in, MCP calls     sheets.py
-  ui/               the Streamlit app: state.py, theme.py, widgets.py, sidebar.py, components.py, art.py
-    pages/          home, workflows, outbox, connections, an open workflow, and the windows (dialogs.py)
+  ui/               the Streamlit app: state.py, theme.py, widgets.py, sidebar.py, people.py, components.py, art.py
+    pages/          sign-in, home, workflows, outbox, connections, an open workflow, and the windows (dialogs.py)
     tabs/           one module per tab of an open workflow
     assets/         the stylesheets and the browser code (.css, .js)
 ```
@@ -112,6 +114,15 @@ saves it; only saved templates are used. Placeholders such as `{amount}` or `{re
 are filled by code, never by a model at run time, and an unknown placeholder is refused. Running a file in the
 Code tab then lists the message for every row and adds it to the downloaded CSV. Nothing is sent yet: a "send"
 step (Gmail or Outlook, through their API or an MCP server, with a person confirming each batch) is next.
+
+Several experts: everyone signs in with their own account (a name, what they know best, a password if they want one).
+The *people* button of a workflow adds colleagues; they see it, everyone else does not. Each message, and each rule an
+expert stated or confirmed, keeps its author. When one expert changes what another settled, code **holds** the change: the
+current version stays, the checklist blocks (so nothing is deployed), and the other expert, or the workflow's owner, sees
+both versions side by side and accepts or refuses. A question can be passed to the colleague who knows. Pages update by
+themselves; two people can never answer the same question or erase each other's changes. Accounts tell colleagues apart,
+they are not security: anyone who can read `data/` can read everything, and the Google sign-in is shared by all accounts.
+Colleagues use the app of the computer it runs on: `streamlit run app.py --server.address 0.0.0.0` opens it to the network.
 
 Deploying: the *workflows* page (in the sidebar) lists every workflow with its phase, version, checks, approved
 tests and deployed version. *Deploy* freezes the current version (its compiled code, the rulebook it came from,

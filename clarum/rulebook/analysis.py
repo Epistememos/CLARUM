@@ -359,8 +359,11 @@ def coverage(wf: Workflow, module=None) -> tuple[list[Issue], dict]:
 
 def analyze(wf: Workflow) -> tuple[list[Issue], dict]:
     issues = _structure(wf) + _traceability(wf)
+    issues += [Issue("disagreement", "blocking", f"{d.by} wants to change {', '.join(d.contested)}, settled by {', '.join(d.against)}. "
+                     "It is held until they decide", [d.element, *d.contested])
+               for d in wf.disagreements]
     stats: dict = {}
-    structural_blockers = [i for i in issues if i.severity == "blocking" and i.code not in ("unconfirmed", "pending_suggestion", "unmentioned_values")]
+    structural_blockers = [i for i in issues if i.severity == "blocking" and i.code not in ("unconfirmed", "pending_suggestion", "unmentioned_values", "disagreement")]
     if wf.decisions and not structural_blockers:
         try:
             cov, stats = coverage(wf)

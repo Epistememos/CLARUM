@@ -1,7 +1,8 @@
 """Changes to the rulebook, with the guardrails code enforces on every one of them.
 
 The model only proposes changes. Each is checked here: valid model and expressions, a certainty backed by what the
-expert really wrote, no change to a confirmed rule the expert was not asked about, and no made-up column or result name.
+expert really wrote, no change to a confirmed rule the expert was not asked about, no made-up column or result name,
+and no change to what another expert settled without their agreement.
 """
 from __future__ import annotations
 
@@ -10,9 +11,9 @@ import json
 from pydantic import ValidationError
 
 from ..rulebook import expr as X
-from ..rulebook.ir import MODEL_CLASSES, Element, Meta, Workflow
+from ..rulebook.ir import MODEL_CLASSES, Disagreement, Element, Meta, Workflow
 from . import guard
-from .session import ChangeLog, Session, expert_corpus, latest_expert
+from .session import ChangeLog, Session, expert_corpus, latest_expert, who_said
 
 LOCKED = {"input": "column", "outcome": "result"}  # kinds whose id is a name the expert's own systems use
 
@@ -35,6 +36,16 @@ def _find_rule(wf: Workflow, rule_id: str):
 
 def _enforce_certainty(s: Session, e: Element, old: Element | None, targets: set[str], parent: str | None, mode: str) -> str | None:
     """Fix up certainty/source of one element. Returns an error to reject the change, or None."""
+    error = _check_certainty(s, e, old, targets, parent, mode)
+    if error is None and (old is None or e.source is not old.source):  # not simply kept: say whose it is now
+        if e.certainty == "stated":
+            e.source.expert = who_said(s, lambda text: guard.quote_found(e.source.quote, text)) or s.speaker
+        else:
+            e.source.expert = s.speaker if e.certainty == "confirmed" else ""
+    return error
+
+
+def _check_certainty(s: Session, e: Element, old: Element | None, targets: set[str], parent: str | None, mode: str) -> str | None:
     corpus, latest = expert_corpus(s), latest_expert(s)
     targeted = e.id in targets or (parent is not None and parent in targets)
     if e.source.turn is None:
@@ -63,6 +74,10 @@ def _enforce_certainty(s: Session, e: Element, old: Element | None, targets: set
         e.derived_from = sorted(set(e.derived_from) | set(old.derived_from))
         return None
 
+    if mode == "settle":  # an expert agreed to exactly this change
+        e.certainty, e.source.origin = "confirmed", "expert"
+        return None
+
     if old is not None and old.certainty in ("confirmed", "stated"):
         fresh = e.source.origin == "expert" and guard.quote_found(e.source.quote, latest)
         if not (targeted or fresh):
@@ -77,6 +92,28 @@ def _enforce_certainty(s: Session, e: Element, old: Element | None, targets: set
     if e.certainty == "suggested" and e.source.origin != "best_practice":
         e.certainty = "inferred"
     return None
+
+
+def _settled_by_others(s: Session, old: Element | None, new: Element | None) -> list[Element]:
+    """What this change (None: a removal) would alter among the things another expert stated or confirmed."""
+    if old is None or not s.speaker:
+        return []
+    old_rules, new_rules = getattr(old, "rules", []), getattr(new, "rules", [])
+    after = {r.id: r for r in new_rules}
+    kept_old, kept_new = [r.id for r in old_rules if r.id in after], [r.id for r in new_rules if r.id in {x.id for x in old_rules}]
+    altered = [old] if new is None or _content(old) != _content(new) else []
+    altered += [r for r in old_rules if kept_old != kept_new or r.id not in after or _content(r) != _content(after[r.id])]
+    return [e for e in altered if e.certainty in ("stated", "confirmed") and e.source.expert not in ("", s.speaker)]
+
+
+def _hold(s: Session, ch: dict, old: Element, new: Element | None, theirs: list[Element]) -> None:
+    """Keep the current rule and the change side by side until the experts decide. Asking again replaces the earlier ask."""
+    d = Disagreement(kind=ch["kind"], element=old.id, contested=[e.id for e in theirs], by=s.speaker, turn=s.turn,
+                     against=sorted({e.source.expert for e in theirs}), words=latest_expert(s), before=old.model_dump(),
+                     after=new.model_dump() if new else None, change=ch)
+    s.workflow.disagreements = [x for x in s.workflow.disagreements if (x.element, x.by) != (d.element, d.by)] + [d]
+    s.say(f"{s.name_of(d.by)} wants to change {', '.join(f'`{i}`' for i in d.contested)}, which "
+          f"{' and '.join(s.name_of(a) for a in d.against)} settled. The current version stays until they decide.", "system")
 
 
 def _name_given(s: Session, e: Element, old: Element | None, targets: set[str]) -> bool:
@@ -115,7 +152,7 @@ def apply_changes(s: Session, changes: list[dict], targets: set[str], by: str = 
             except ValidationError as e:
                 errors.append(f"meta: {e.errors()[0]['msg']}")
                 continue
-            s.changelog.append(ChangeLog(turn=s.turn, version=wf.version + 1, op=op, kind=kind, id="workflow", reason=reason, by=by, before=before, after=wf.meta.model_dump()))
+            s.changelog.append(ChangeLog(turn=s.turn, version=wf.version + 1, op=op, kind=kind, id="workflow", reason=reason, by=by, who=s.speaker, before=before, after=wf.meta.model_dump()))
             applied += 1
             continue
 
@@ -132,8 +169,11 @@ def apply_changes(s: Session, changes: list[dict], targets: set[str], by: str = 
             if old.certainty in ("confirmed", "stated") and cid not in targets and mode != "accept_suggestion":
                 errors.append(f"cannot delete {old.certainty} element '{cid}' without asking the expert (put it in question.targets)")
                 continue
+            if mode != "settle" and (theirs := _settled_by_others(s, old, None)):
+                _hold(s, ch, old, None, theirs)
+                continue
             coll.pop(idx)
-            s.changelog.append(ChangeLog(turn=s.turn, version=wf.version + 1, op=op, kind=kind, id=cid, reason=reason, by=by, before=old.model_dump()))
+            s.changelog.append(ChangeLog(turn=s.turn, version=wf.version + 1, op=op, kind=kind, id=cid, reason=reason, by=by, who=s.speaker, before=old.model_dump()))
             applied += 1
             continue
 
@@ -172,6 +212,9 @@ def apply_changes(s: Session, changes: list[dict], targets: set[str], by: str = 
         if err:
             errors.append(err)
             continue
+        if mode not in ("settle", "expert_edit") and (theirs := _settled_by_others(s, old, new)):
+            _hold(s, ch, old, new, theirs)
+            continue
         if kind in LOCKED and new.certainty in ("stated", "confirmed") and not _name_given(s, new, old, targets):
             new.certainty = "inferred"  # applied, but blocks completion until the expert confirms the exact name
             locked.append((kind, cid))
@@ -180,7 +223,7 @@ def apply_changes(s: Session, changes: list[dict], targets: set[str], by: str = 
             coll.append(new)
         else:
             coll[idx] = new
-        s.changelog.append(ChangeLog(turn=s.turn, version=wf.version + 1, op=op, kind=kind, id=cid, reason=reason, by=by,
+        s.changelog.append(ChangeLog(turn=s.turn, version=wf.version + 1, op=op, kind=kind, id=cid, reason=reason, by=by, who=s.speaker,
                                      before=old.model_dump() if old else None, after=new.model_dump()))
         applied += 1
 

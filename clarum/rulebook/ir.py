@@ -8,9 +8,10 @@ being applied.
 from __future__ import annotations
 
 import re
+import uuid
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_serializer
 
 ID_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 
@@ -39,11 +40,19 @@ class Source(BaseModel):
     turn: int | None = None
     quote: str = ""  # verbatim expert words, or the rationale for an inference
     url: str = ""  # for best practices found on the web
+    expert: str = ""  # which expert said or confirmed it; set by code, never taken from the model
 
     @field_validator("quote", "url", mode="before")
     @classmethod
     def _empty(cls, v):  # models often send null for "no value": treat it as empty, not as an error
         return "" if v is None else v
+
+    @model_serializer(mode="wrap")
+    def _without_empty_expert(self, handler):  # with one expert there is nothing to tell apart
+        out = handler(self)
+        if not out.get("expert"):
+            out.pop("expert", None)
+        return out
 
 
 class Element(BaseModel):
@@ -160,6 +169,22 @@ class Rejection(BaseModel):
     turn: int | None = None
 
 
+class Disagreement(BaseModel):
+    """A change one expert asked for to something another expert settled: held until they decide."""
+
+    id: str = Field(default_factory=lambda: uuid.uuid4().hex[:8])
+    kind: str
+    element: str  # the element the change replaces (a decision, when it is about one of its rules)
+    contested: list[str] = Field(default_factory=list)  # what in it another expert settled
+    by: str  # who asked for the change
+    against: list[str] = Field(default_factory=list)  # who settled what it changes
+    words: str = ""  # what they wrote
+    before: dict = Field(default_factory=dict)
+    after: dict | None = None  # None: it removes the element
+    change: dict = Field(default_factory=dict)  # as proposed, applied if accepted
+    turn: int = 0
+
+
 class Workflow(BaseModel):
     version: int = 0
     meta: Meta = Field(default_factory=Meta)
@@ -172,6 +197,7 @@ class Workflow(BaseModel):
     tests: list[TestCase] = Field(default_factory=list)
     rejected: list[Rejection] = Field(default_factory=list)
     reports: list[ReportTemplate] = Field(default_factory=list)  # saved by the expert only
+    disagreements: list[Disagreement] = Field(default_factory=list)  # open ones only
 
     # ---- lookup helpers -------------------------------------------------
     def collection(self, kind: str) -> list:

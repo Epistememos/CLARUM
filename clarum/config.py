@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA_DIR = ROOT / "data"
+DATA_DIR = Path(os.environ.get("CLARUM_DATA") or ROOT / "data")  # another folder: try things without touching yours
 SESSIONS_DIR = DATA_DIR / "sessions"
 OUTPUTS_DIR = DATA_DIR / "outputs"
 

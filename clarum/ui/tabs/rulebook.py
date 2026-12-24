@@ -5,7 +5,6 @@ import json
 
 import streamlit as st
 
-from ... import storage
 from ...interview import Session, draft_messages, draft_reports, save_message, save_report
 from ...rulebook.render import rulebook_markdown
 from .. import state
@@ -53,11 +52,10 @@ def _messages(s: Session) -> None:
                 subject = st.text_input("subject", cur.get("subject", ""))
                 body = st.text_area("body", cur.get("body", ""), height=160)
                 if st.form_submit_button("save message"):
-                    errs = save_message(s, oid, to, subject, body)
+                    errs = state.change(save_message, oid, to, subject, body)
                     if errs:
                         st.error("; ".join(errs))
                     else:
-                        storage.save(s)
                         st.rerun()
 
 
@@ -86,9 +84,8 @@ def _reports(s: Session) -> None:
                 audience = f5.text_input("for whom", cur.get("audience") or "")
                 body = st.text_area("body (markdown)", cur.get("body") or "", height=180)
                 if st.form_submit_button("save report"):
-                    errs = save_report(s, rid or name, title, scope, outs, audience, body)
+                    errs = state.change(save_report, rid or name, title, scope, outs, audience, body)
                     if errs:
                         st.error("; ".join(errs))
                     else:
-                        storage.save(s)
                         st.rerun()

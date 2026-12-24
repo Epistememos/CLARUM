@@ -119,5 +119,6 @@ def tested() -> Session:
 
 if __name__ == "__main__":
     for s in (interview(), tested()):
+        storage.delete(s.id)  # start over: a new demo does not continue the saved one
         storage.save(s)
         print(f"saved {s.id}: phase={s.phase}, blocking={len(blocking_issues(s))}, tests={len(s.workflow.tests)}")

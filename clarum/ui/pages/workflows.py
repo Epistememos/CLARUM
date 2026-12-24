@@ -10,28 +10,28 @@ from ...actions import google, outbox
 from ...deployment import registry
 from ...interview import Session
 from .. import state
-from ..widgets import markup
+from ..widgets import markup, notice
 from . import connections, outbox as outbox_view
 from .dialogs import api_dialog, delete_dialog, run_dialog
 
 
 def render(sessions: list[dict]) -> None:
+    mine = {x["id"] for x in sessions}
     markup("<div class='cl-steps'><span class='now'>workflows</span></div><h1 class='cl-title'>your workflows</h1>"
            "<div class='cl-lede'>take each workflow from interview to live: answer what is left, approve its tests, "
            "deploy it, then run it. nothing leaves CLARUM until you confirm.</div>")
-    if notice := state.pop_notice():
-        markup(f"<div class='cl-flash'>{html.escape(notice)}</div>")
-    view = _pick_view(sessions)
+    notice(state.pop_notice())
+    view = _pick_view(sessions, mine)
     if view == "outbox":
-        outbox_view.render()
+        outbox_view.render(mine)
     elif view == "connections":
         connections.render()
     else:
         _cards(sessions)
 
 
-def _pick_view(sessions: list[dict]) -> str:
-    waiting = len(outbox.pending(outbox.recent()))
+def _pick_view(sessions: list[dict], mine: set[str]) -> str:
+    waiting = len(outbox.pending([r for r in outbox.recent() if r.workflow_id in mine]))
     labels = {"workflows": f"workflows · {len(sessions)}", "outbox": f"outbox · {waiting}" if waiting else "outbox",
               "connections": f"connections · {'google on' if google.signed_in() else 'google off'}"}
     if "wf_tab_next" in st.session_state:  # asked for by the run window: a control's value can only be set before it is drawn
@@ -86,7 +86,8 @@ def _take_next_step(step: lifecycle.NextStep, sid: str, title: str) -> None:
             state.notify(f"not deployed: {e}")
         st.rerun()
     else:
-        lifecycle.reopen_for_open_items(state.open_session(sid))
+        state.open_session(sid)
+        state.change(lifecycle.reopen_for_open_items)
         state.go(state.WORKFLOW)
 
 

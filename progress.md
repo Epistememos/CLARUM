@@ -232,3 +232,11 @@ from `PRICES` is costed at the requested model's price.
 - 65 tests (8 new). Old and new code compared on the four saved workflows: same prompts, message to the model,
   checklist, compiled code, rulebook and graph; same text on 20 views; 20 browser steps on throwaway copies. No paid
   model call and no Google call was made after the refactor.
+- Several experts on one workflow. Sign-in page with accounts (optional password), people per workflow with an owner,
+  authors on messages and rules, disagreements held until the other expert or the owner decides, passing a question on,
+  live updates, "for you" in the sidebar. Saves carry a revision, so a save never erases somebody else's, and a step works
+  on a copy, so one that is interrupted leaves nothing half done. Workflows from before have no owner and stay open to all.
+  `CLARUM_DATA` points the app at another data folder.
+- Checked with two browsers and a stand-in model (19 steps), 10 new tests (75 in all) and 5 real Haiku turns ($0.007). The
+  first real turn proposed only half of a change and asked the wrong expert; after clearer instructions, 4 of 4 were right.
+- Not done: routing a question to the right expert by itself; screenshots in the tour predate the sign-in page.

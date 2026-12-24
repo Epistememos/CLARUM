@@ -89,7 +89,6 @@ def reopen_for_open_items(s: Session) -> int:
             s.phase, s.question = "clarify", None
         s.say(f"{n} item(s) are open in the checklist (see the checklist tab). Send any message, "
               "for example \"continue\", and I will ask about them one at a time.", "system")
-        storage.save(s)
     return n
 
 

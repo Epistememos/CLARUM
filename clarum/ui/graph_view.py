@@ -13,7 +13,7 @@ from .widgets import card, md_html
 
 
 def explore(data: dict, o: Ontology, s: Session, titles: dict[str, str], *, key: str, remember: str, hint: str,
-            height: int = 560, can_open: bool = False) -> None:
+            height: int = 560, openable: set[str] = frozenset()) -> None:
     """Draw the graph; `remember` is where the focused node is kept between reruns."""
     event = force_graph(data, height=height, key=key)
     if event.select == "-":
@@ -22,10 +22,10 @@ def explore(data: dict, o: Ontology, s: Session, titles: dict[str, str], *, key:
         st.session_state[remember] = event.select
     st.caption(hint)
     if st.session_state.get(remember):
-        _details(st.session_state[remember], s, o, titles, can_open)
+        _details(st.session_state[remember], s, o, titles, openable)
 
 
-def _details(sel: str, s: Session, o: Ontology, titles: dict[str, str], can_open: bool) -> None:
+def _details(sel: str, s: Session, o: Ontology, titles: dict[str, str], openable: set[str]) -> None:
     if sel.startswith("entity:"):
         eid = sel.split(":", 1)[1]
         ent = o.entities.get(eid)
@@ -50,7 +50,7 @@ def _details(sel: str, s: Session, o: Ontology, titles: dict[str, str], can_open
         sid = sel.split(":", 1)[1]
         ents = sorted({l.entity_id for l in o.links if l.session_id == sid})
         card(f"{html.escape(titles.get(sid, sid))} <code>rulebook</code>", f"maps to: {html.escape(', '.join(ents))}")
-        if can_open and sid in titles and st.button("open this rulebook", type="primary", key=f"open_{sid}"):
+        if sid in openable and st.button("open this rulebook", type="primary", key=f"open_{sid}"):
             state.go_to_session(sid)
     else:
         found = s.workflow.find(sel.removeprefix("outcome_")) or s.workflow.find(sel)
@@ -60,7 +60,8 @@ def _details(sel: str, s: Session, o: Ontology, titles: dict[str, str], can_open
         ents = [f"{l.entity_id} ({l.role.replace('_', ' ')})" for l in o.links_for(s.id) if l.element_id == e.id]
         lines = [f"{e.certainty}", e.description or getattr(e, "explanation", "") or getattr(e, "question", "")]
         if e.source.quote:
-            lines.append(f"source ({e.source.origin}): “{e.source.quote}”")
+            who = f", {s.name_of(e.source.expert)}" if e.source.expert else ""
+            lines.append(f"source ({e.source.origin}{who}): “{e.source.quote}”")
         if ents:
             lines.append("about: " + ", ".join(ents))
         card(f"{html.escape(e.id)} <code>{kind}</code>", "<br>".join(md_html(x) for x in lines if x))
