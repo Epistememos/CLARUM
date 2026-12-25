@@ -5,3 +5,5 @@ data/
 *.pyc
 .github/modernize/
 .env
+# demo videos: too big for git, uploaded through the GitHub website
+*.mp4
