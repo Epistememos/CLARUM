@@ -5,7 +5,6 @@ import json
 import re
 import time
 
-import anthropic
 from pydantic import BaseModel, Field
 
 from ..config import FALLBACK_MODELS, PRICES, ROOT, WEB_SEARCH_PRICE, Settings
@@ -88,6 +87,8 @@ def extract_json(text: str) -> dict:
 
 class LLM:
     def __init__(self, settings: Settings, ledger: Ledger):
+        import anthropic  # takes seconds to load: not before the first question
+
         self.settings = settings
         self.ledger = ledger
         key = project_api_key()
@@ -106,6 +107,8 @@ class LLM:
         max_tokens: int = 12000,
     ) -> dict:
         """One request. Returns parsed JSON. Raises BudgetExceeded before spending past the budget."""
+        import anthropic
+
         if self.ledger.total >= self.settings.budget_usd:
             raise BudgetExceeded(
                 f"Budget of ${self.settings.budget_usd:.2f} reached (spent ${self.ledger.total:.2f}). "

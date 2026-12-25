@@ -48,9 +48,14 @@ def _blank() -> Session:
 
 
 def current() -> Session:
-    if "session" not in st.session_state:
-        st.session_state.session = _blank()
-    return st.session_state.session
+    s = st.session_state.get("session")
+    if not isinstance(s, Session):  # none yet, or made by the code from before an update of the running app
+        try:
+            s = storage.load(s.id) if s is not None else _blank()
+        except FileNotFoundError:  # it was never saved: nothing was said yet
+            s = _blank()
+        st.session_state.session = s
+    return s
 
 
 def open_session(session_id: str) -> Session:

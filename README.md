@@ -47,6 +47,8 @@ For the API key, sign in with `ant auth login`, or create a `.env` file in the r
 ANTHROPIC_API_KEY=sk-ant-...
 ```
 
+After changing the code, restart the app: it does not reload by itself.
+
 The tests run offline, with no API calls: `.venv\Scripts\python -m pytest`
 
 ## The flow
@@ -112,8 +114,8 @@ that follows each result, with an optional message template).
 Messages: Claude drafts a template per result (to, subject, body) in the Rulebook tab, and the expert edits and
 saves it; only saved templates are used. Placeholders such as `{amount}` or `{reasons}` (why the rules decided)
 are filled by code, never by a model at run time, and an unknown placeholder is refused. Running a file in the
-Code tab then lists the message for every row and adds it to the downloaded CSV. Nothing is sent yet: a "send"
-step (Gmail or Outlook, through their API or an MCP server, with a person confirming each batch) is next.
+Code tab then lists the message for every row and adds it to the downloaded CSV. Running
+a live version from the workflows page turns them into Gmail drafts, and sends one only when a person confirms it.
 
 Several experts: everyone signs in with their own account (a name, what they know best, a password if they want one).
 The *people* button of a workflow adds colleagues; they see it, everyone else does not. Each message, and each rule an
@@ -210,13 +212,15 @@ The expert is played by Claude Sonnet 5.5 in these runs. What the test showed:
 The default is Claude Opus 5.5 at low effort. A full interview (about 15 questions, a best-practice search and a test
 round) can come close to $1; the core interview alone cost $0.26-0.46 in the simulated expert test. Claude Haiku 5.5
 found the rules nearly as well for about $0.02 an interview. Each request sends
-the current model, the checklist and the last 12 messages, not the whole transcript, so request size stays bounded.
+the whole rulebook, the checklist and the last 12 messages, not the whole transcript. The conversation part stays bounded,
+but requests grow with the rulebook: from 3,500 to 9,200 tokens over the IT audit interview (31 versions, 7 rules).
 The system prompts are cached.
 
 ## Known limits of this POC / next steps
 
 - Text input only (no attachments yet). The generated code already runs CSV and Excel files (Code & run tab).
-- Single expert. Multi-expert collaboration needs per-element authorship and conflict resolution.
+- Several experts can share a workflow, but one at a time: while the model answers one, the others wait. A question goes
+  to another expert only when someone passes it on. Accounts tell people apart; they are not security.
 - Best practices come from web search. Next: the company's own documents (RAG over policies).
 - Coverage uses boundary sampling, not a solver, so "never fires" is a warning, not a proof.
 - Judgment steps escalate when run without a judge. An LLM judge with logging is the next step.

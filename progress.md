@@ -240,3 +240,6 @@ from `PRICES` is costed at the requested model's price.
 - Checked with two browsers and a stand-in model (19 steps), 10 new tests (75 in all) and 5 real Haiku turns ($0.007). The
   first real turn proposed only half of a change and asked the wrong expert; after clearer instructions, 4 of 4 were right.
 - Not done: routing a question to the right expert by itself; screenshots in the tour predate the sign-in page.
+- Loading: Streamlit's file watcher froze the server for 7 to 9 seconds after every page (it scans every loaded library). It is
+  off now, so a page loads in about 0.3 s, but code changes need a restart. The Anthropic library is loaded with the first
+  question instead of the first page. A workflow object left in an open tab by older code is loaded again, not a crash.

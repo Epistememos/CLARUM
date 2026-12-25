@@ -1,5 +1,9 @@
 [server]
 address = "localhost"
+# After every page the watcher scans the source of all loaded libraries, which froze the app for 7 to 9 seconds, and
+# it swaps in new code while people are working. After changing code, restart the app; or, while developing:
+#   streamlit run app.py --server.fileWatcherType poll
+fileWatcherType = "none"
 
 [browser]
 gatherUsageStats = false
