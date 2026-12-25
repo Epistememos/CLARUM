@@ -11,7 +11,7 @@ import time
 
 from ..config import Settings
 from ..llm.client import LLM, BudgetExceeded, LLMError
-from . import audio, coach, whisper
+from . import audio, coach, meaning, whisper
 from .board import STARTING_QUESTIONS, Call, save, words
 
 ENOUGH, QUIET, RETRY = 12, 4.0, 15.0  # ask the model after this many new words, or this long after a few; wait after an error
@@ -151,6 +151,10 @@ class LiveCall:
             self.thinking = False
 
     def _keep_board(self) -> None:
+        try:
+            meaning.load()
+        except Exception as e:  # the cards work without it
+            self.problems["meaning"] = f"cards may repeat each other, the model that compares them could not load: {e}"
         try:
             llm = LLM(self.settings, self.call.ledger)
             if self.about and not self._ask(llm, coach.prepare, len(STARTING_QUESTIONS)):

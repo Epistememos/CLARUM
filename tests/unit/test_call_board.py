@@ -1,6 +1,7 @@
 """The question board of a live call, and cutting sound into speech."""
 import numpy as np
 
+from clarum.call import meaning
 from clarum.call.audio import BLOCK, Chunker
 from clarum.call.board import MAX_OPEN, STARTING_QUESTIONS, Call
 from clarum.call.coach import apply
@@ -36,7 +37,7 @@ def test_waiting_questions_fill_the_free_places_and_undo_makes_room():
     call.reopen_card(q[1])
     assert rows(call, q) == "1 2 3 / 4 5 6" and [c.id for c in call.waiting()] == q[6:]
     call.close_card(q[1])
-    call.rank(q[0], "nice")  # question 8 takes its place at once
+    call.rank(q[3], "nice")  # question 8 takes its place at once
     call.reopen_card(q[1])
     assert len(call.open_cards()) == MAX_OPEN and [len(c) for c in call.columns] == [2, 2, 2] and call.columns[1][0] == q[1]
 
@@ -62,10 +63,29 @@ def test_an_important_question_replaces_a_less_important_card_in_its_place():
     call, q = board()
     call.rank(q[4], "nice")
     assert call.add_card("background?", importance="nice").id in [c.id for c in call.waiting()]
-    must = call.add_card("what is the limit?", importance="must")
-    assert call.columns[1] == [q[1], must.id] and len(call.open_cards()) == MAX_OPEN  # took the place of the only nice one
+    more = call.add_card("what is it called?", importance="should")
+    assert call.columns[1] == [q[1], more.id] and len(call.open_cards()) == MAX_OPEN  # took the place of the only nice one
     call.rank(q[4], "must")  # a waiting question can rise too
     assert q[4] in {c.id for c in call.open_cards()} and len(call.open_cards()) == MAX_OPEN
+
+
+def test_the_top_row_changes_only_for_what_matters():
+    call = Call(session_id="w", expert="Jane")
+    q = [call.add_card(f"what about the {a}?", importance=i).id for a, i in zip(ANIMALS, ["must", "nice", "should", "nice", "nice", "nice"])]
+    assert rows(call, q) == "1 2 3 / 4 5 6"
+    q.append(call.add_card("one more?", importance="should").id)
+    assert rows(call, q) == "1 2 3 / 4 5 7"  # not in place of question 2: it is being read
+    q.append(call.add_card("a limit?", importance="must").id)
+    assert rows(call, q) == "1 8 3 / 4 5 7"  # a must know takes the least important place of the top row
+    call.rank(q[3], "must")
+    assert rows(call, q) == "1 8 4 / 3 5 7"  # from the row below: the two trade places
+    q.append(call.add_card("another limit?", importance="must").id)
+    assert rows(call, q) == "1 8 4 / 3 9 7"  # the top row holds only must knows
+    q.append(call.add_card("which is right?", importance="urgent").id)
+    assert rows(call, q)[:6] == "1 8 10" and q[3] in {c.id for c in call.open_cards()}
+    before = rows(call, q)
+    call.close_card(q[0])
+    assert call.reopen_card(q[0]) and rows(call, q) == before
 
 
 def test_few_cards_flash_and_they_stay_until_answered():
@@ -99,6 +119,24 @@ def test_new_questions_are_not_repeated():
     fresh = Call(session_id="w", expert="Jane")
     assert all(fresh.add_card(text, why, level) for level, text, why in STARTING_QUESTIONS)
     assert "nice" not in {c.importance for c in fresh.open_cards()}
+
+
+def test_the_same_meaning_makes_one_card(monkeypatch):
+    monkeypatch.setattr("clarum.call.board.closeness", lambda a, b: 0.9 if {a, b} == {"how many days?", "when is it late?"} else 0.0)
+    call = Call(session_id="w", expert="Jane")
+    card = call.add_card("how many days?", importance="should")
+    assert call.add_card("when is it late?", importance="must") is None
+    assert [c.text for c in call.open_cards()] == ["how many days?"] and card.importance == "must"
+    call.close_card(card.id)
+    assert call.add_card("when is it late?") is None and not call.open_cards()
+
+
+def test_nearly_the_same_words_can_ask_something_else(monkeypatch):
+    monkeypatch.setattr(meaning, "_model", object())
+    monkeypatch.setattr(meaning, "_vector", lambda text: np.ones(1))  # as near as can be
+    for a, b in (("what happens above 500?", "what happens below 500?"), ("late and over $100?", "late but under $100?"), ("above 1000?", "above 5000?")):
+        assert meaning.closeness(a, b) == 0
+    assert meaning.closeness("is $75 fine?", "is exactly $75 fine?") == 1
 
 
 def test_the_microphone_hearing_the_speakers_is_not_a_second_voice():

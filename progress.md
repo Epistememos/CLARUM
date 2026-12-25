@@ -256,3 +256,11 @@ from `PRICES` is costed at the requested model's price.
   Now six cards at most, the rest wait; a more important question replaces a less important card; Claude can withdraw and re-rank; a
   question is only answered by what is said after it came up; urgent ones flash and stay until answered. Replayed that call
   through the new board four times ($0.07). Haiku without its thinking step was four times faster (1.6 s, not 7 s) but repeated itself: not used.
+- Cards that repeat each other in other words: `clarum/call/meaning.py` compares every new question with all earlier ones (all-MiniLM-L6-v2 through
+  onnxruntime, 23 MB, 4 ms, nothing new to install). From 0.8 on it is the same question, unless the numbers differ or one says above and
+  the other below; from 0.35 to 0.8 Haiku answers one short question without thinking (about 0.8 s). On 37 pairs, mostly from my calls, labelled by hand:
+  16 of 17 repeats found, 2 of 20 different ones merged; contradictions are compared more strictly since. The limits were set on these same pairs. Also
+  tried: model2vec (0.03 ms, less exact), bge-small, two multilingual models (no better), a Quora cross-encoder (330 MB, slow, no better).
+- The top row changes only for an urgent question, or for a must know in place of something less. Undo restores the exact board if nothing
+  moved since. Closed cards fade out, the others slide. A request of a call is given up after 30 s (one had stalled for minutes).
+- Replayed two real calls ($0.07): 12 new questions each. A few merges are debatable: a precise question can go into a broader one.

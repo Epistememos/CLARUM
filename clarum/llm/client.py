@@ -105,6 +105,8 @@ class LLM:
         web_search: bool = False,
         model: str | None = None,
         max_tokens: int = 12000,
+        think: bool = True,
+        patience: float | None = None,
     ) -> dict:
         """One request. Returns parsed JSON. Raises BudgetExceeded before spending past the budget."""
         import anthropic
@@ -120,10 +122,12 @@ class LLM:
             max_tokens=max_tokens,
             system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
             output_config={"effort": self.settings.effort},
-            thinking={"type": "adaptive", "display": "summarized"},
+            thinking={"type": "adaptive", "display": "summarized"} if think else {"type": "disabled"},  # not every model can turn it off
         )
         if schema is not None:
             kwargs["output_config"]["format"] = {"type": "json_schema", "schema": schema}
+        if patience is not None:
+            kwargs["timeout"] = patience  # seconds a try may take; the library waits 10 minutes otherwise
         if web_search:
             kwargs["tools"] = [{"type": "web_search_20260318", "name": "web_search", "max_uses": 3}]
         if self.settings.use_fallbacks and model in FALLBACK_MODELS:

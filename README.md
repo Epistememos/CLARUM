@@ -1,17 +1,25 @@
 # CLARUM: proof of concept
 
-CLARUM turns an expert's knowledge of one workflow into:
+In most companies, some decisions depend on what one person knows: which expenses get approved, which gifts have to be
+refused, when a case goes to compliance. Usually only part of it is written down.
 
-1. a precise rulebook with no room for interpretation (PDF + Markdown),
-2. a traceability graph and data dictionary (Obsidian vault, colour-coded by certainty),
-3. deterministic Python code, compiled from the rulebook without any LLM,
-4. a regression test suite validated by the expert,
-5. a shared ontology of the business assets each rulebook talks about, so different rulebooks connect through the same asset,
-6. a message template per result (who to tell, and what), so running a spreadsheet gives each row its result and
-   the email that follows it,
-7. a deployment: one checked, tested version of the code frozen behind a local HTTP API,
-8. the actions that follow, through Google's own MCP servers: runs on a Google Sheet, reports as Google Docs,
-   Gmail drafts, and results written back, with a person confirming anything that changes what exists.
+CLARUM interviews that person, by chat or during a live call, and turns what they know into a program that decides the
+same way every time.
+
+From one interview, you get:
+
+- **A rulebook.** Every rule, limit and exception in plain language, as a PDF.
+- **A map of the rules.** It shows how they connect, and which ones the expert said and which ones are still a guess.
+- **A program that applies the rules.** It's normal Python code with no AI in it, so the same case always gets the same answer.
+- **Tests.** Example cases where the expert confirmed the right answer, rerun when the rules change.
+
+Then you can put it to work:
+
+- **Run it on a spreadsheet.** Each row gets a decision, and a message ready for whoever needs to know.
+- **Connect it to Google.** It can read a Google Sheet, write the report in Google Docs and draft the emails in Gmail. It asks
+  you before it changes anything that already exists.
+- **Use it from other software.** You can lock a tested version and let your other tools on the same computer send it cases.
+- **Link several rulebooks.** If two of them talk about the same thing, like an invoice, CLARUM connects them.
 
 ## Demo (Rulebook generation)
 
@@ -106,6 +114,7 @@ clarum/
     suggestions.py  best practices     rounds.py: test rounds and review     templates.py: drafting and saving templates
   call/             live.py: the running call and its threads     audio.py: recording, cutting at pauses     whisper.py
     board.py        the transcript and the question cards     coach.py: what the model does     handover.py: call -> rulebook
+    meaning.py      whether two questions ask the same
   deployment/       checks.py: what a version must pass     registry.py: frozen versions, going back, request log
                     serve.py: the local HTTP API (standard library only)     api.py: starting and stopping it
   ontology/         store.py: the shared assets, validated by code     mapping.py: the model's proposal     graph.py
@@ -143,9 +152,11 @@ Colleagues use the app of the computer it runs on: `streamlit run app.py --serve
 Live calls: the *call* tab of a workflow records a conversation with an expert (online, in person, or a phone on speaker) and
 writes it down with Whisper, on this computer; the sound is not kept, and only text goes to the model. Question cards
 show what to ask: six at most, three per row, coloured by priority, and flashing red when the expert contradicts themselves. The other
-questions wait, and take a place when one is free or when they matter more than a card on the board. Every few seconds Claude (Haiku by default) reads the last lines, says which
+questions wait, and take a place when one is free. The top row stays put, except for an urgent question, or a *must know* in place of something less;
+the second row always gives way to a more important question. Two questions with the same meaning make one card: a small sentence model on this
+computer (all-MiniLM-L6-v2, 4 ms) compares them, and Haiku settles the doubtful pairs in about a second. Every few seconds Claude (Haiku by default) reads the last lines, says which
 questions were dealt with, withdraws the outdated ones, ranks the rest again and proposes better ones. A card closes only on words code finds in a line the interviewer did not say; and never on words said before the question came up. The
-card below it moves up, and *bring back* undoes it. Online, the microphone and the computer's sound are recorded apart, so
+free place is filled from below, and *bring back* undoes it. Online, the microphone and the computer's sound are recorded apart, so
 each line has its speaker; with one microphone, the model tells the voices apart at the end. After the call you correct the
 transcript, then the expert's own words go through the interview under the same guardrails, and the chat asks about what is open.
 

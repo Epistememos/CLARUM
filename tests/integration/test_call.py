@@ -5,7 +5,7 @@ import time
 import numpy as np
 import pytest
 
-from clarum.call import audio, board, handover, live, whisper
+from clarum.call import audio, board, coach, handover, live, meaning, whisper
 from clarum.config import Settings
 from clarum.interview import Expert, Session
 from clarum.llm.client import LLM, CallRecord, LLMError
@@ -44,6 +44,7 @@ def stand_ins(tmp_path, monkeypatch):
 
     monkeypatch.setattr(audio, "blocks", blocks)
     monkeypatch.setattr(whisper, "load", lambda: None)
+    monkeypatch.setattr(meaning, "load", lambda: None)
     monkeypatch.setattr(whisper, "transcribe", transcribe)
     monkeypatch.setattr(LLM, "__init__", lambda self, settings, ledger: setattr(self, "ledger", ledger))
     monkeypatch.setattr(LLM, "call", call)
@@ -92,6 +93,29 @@ def test_the_transcript_goes_on_when_the_model_fails(stand_ins):
     now.end()
     wait(lambda: call.ended)
     assert len(call.open_cards()) + len(call.waiting()) == len(board.STARTING_QUESTIONS) and all(x.who == "room" for x in call.lines)
+
+
+def test_the_model_settles_what_the_words_leave_open(stand_ins, monkeypatch):
+    near = {"when is it late?": 0.7, "who signs it?": 0.6}
+    monkeypatch.setattr(board, "closeness", lambda a, b: near.get(a, 0.0) if b == "how many days?" else 0.0)
+    call = board.Call(session_id="w", expert="Jane")
+    card = call.add_card("how many days?", importance="should")
+    asks = lambda: {"answered": [], "new": [{"text": t, "importance": "must"} for t in near]}
+    stand_ins["model"] = lambda purpose, user: asks() if purpose == "call questions" else {"same": [{"new": 0, "card": card.id}, {"new": 1, "card": "none"}]}
+    llm = LLM(Settings(), call.ledger)
+    coach.apply(call, coach.listen(call, llm, ""))
+    assert [c.text for c in call.open_cards()] == ["how many days?", "who signs it?"] and card.importance == "must"
+
+    def fails(purpose, user):
+        if purpose == "call repeats":
+            raise LLMError("no answer")
+        return asks()
+
+    stand_ins["model"] = fails
+    other = board.Call(session_id="w", expert="Jane")
+    other.add_card("how many days?")
+    coach.apply(other, coach.listen(other, llm, ""))
+    assert len(other.open_cards()) == 3  # a doubt never loses a question
 
 
 def talk(*lines, session="w") -> board.Call:
