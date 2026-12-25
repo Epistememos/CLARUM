@@ -22,7 +22,7 @@ def render(s: Session) -> None:
                 st.markdown(
                     "<div class='cc-empty'>describe the workflow in your own words: what starts it, "
                     "what you check, the thresholds, what you decide and what happens next.<br>write everything you know. "
-                    "i will ask one question at a time until nothing is left to interpretation.</div>", unsafe_allow_html=True)
+                    "i will ask one question at a time until nothing is left to interpretation.<br>or talk with an expert in the call tab.</div>", unsafe_allow_html=True)
             else:
                 st.markdown(transcript_html(s), unsafe_allow_html=True)
         autoscroll("cc_log", len(s.transcript))

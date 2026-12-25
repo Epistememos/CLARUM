@@ -6,6 +6,7 @@ import html
 import streamlit as st
 
 from ... import storage
+from ...call import live
 from ...config import ROOT
 from ...deployment import registry
 from ...interview import Session
@@ -13,7 +14,7 @@ from ...lifecycle import PHASE_LABEL, PHASES
 from .. import art, people, state
 from ..components import rotating_quote
 from ..quotes import QUOTES
-from ..tabs import chat, checklist, code, graph, log, rulebook, tests
+from ..tabs import call, chat, checklist, code, graph, log, rulebook, tests
 from ..widgets import drawing, markup, notice
 
 
@@ -24,9 +25,9 @@ def render(sessions: list[dict]) -> None:
     _header(s)
     people.row(s)
     _exports(s)
-    names = ["chat", "rulebook", "checklist", "tests", "graph", "code", "log"]
-    tab = dict(zip(names, st.tabs(names, key="workflow_tab")))
-    for name, module in [("chat", chat), ("rulebook", rulebook), ("checklist", checklist), ("tests", tests)]:
+    names = ["chat", "call", "rulebook", "checklist", "tests", "graph", "code", "log"]
+    tab = dict(zip(names, st.tabs(names, key="workflow_tab", default="call" if live.running() and live.running().call.session_id == s.id else None)))
+    for name, module in [("chat", chat), ("call", call), ("rulebook", rulebook), ("checklist", checklist), ("tests", tests)]:
         with tab[name]:
             module.render(s)
     with tab["graph"]:

@@ -6,6 +6,7 @@ import streamlit as st
 from clarum import storage
 from clarum.ui import components, sidebar, state, theme
 from clarum.ui.pages import home, login, workflow, workflows
+from clarum.ui.tabs import call
 
 PAGES = {state.HOME: home, state.WORKFLOWS: workflows, state.WORKFLOW: workflow}
 
@@ -22,5 +23,7 @@ state.restore(sessions)
 state.refresh()
 sidebar.render(sessions)
 state.sync_address()
+st.session_state.mine = {x["id"] for x in sessions}
+call.banner(state.current())
 PAGES[state.page()].render(sessions)
 st.session_state.outdated = False  # a window opened on this run shows the latest version

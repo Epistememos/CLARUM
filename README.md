@@ -47,6 +47,9 @@ For the API key, sign in with `ant auth login`, or create a `.env` file in the r
 ANTHROPIC_API_KEY=sk-ant-...
 ```
 
+For live calls (optional), also install the recorder and Whisper, about 1.5 GB with the graphics card libraries:
+`.venv\Scripts\pip install -r requirements-call.txt`
+
 After changing the code, restart the app: it does not reload by itself.
 
 The tests run offline, with no API calls: `.venv\Scripts\python -m pytest`
@@ -92,6 +95,8 @@ clarum/
     changes.py      the guardrails on every change     guard.py: PII masking, verbatim quotes, "no"
     collaboration.py  the experts on a workflow, passing a question on, settling disagreements
     suggestions.py  best practices     rounds.py: test rounds and review     templates.py: drafting and saving templates
+  call/             live.py: the running call and its threads     audio.py: recording, cutting at pauses     whisper.py
+    board.py        the transcript and the question cards     coach.py: what the model does     handover.py: call -> rulebook
   deployment/       checks.py: what a version must pass     registry.py: frozen versions, going back, request log
                     serve.py: the local HTTP API (standard library only)     api.py: starting and stopping it
   ontology/         store.py: the shared assets, validated by code     mapping.py: the model's proposal     graph.py
@@ -125,6 +130,15 @@ both versions side by side and accepts or refuses. A question can be passed to t
 themselves; two people can never answer the same question or erase each other's changes. Accounts tell colleagues apart,
 they are not security: anyone who can read `data/` can read everything, and the Google sign-in is shared by all accounts.
 Colleagues use the app of the computer it runs on: `streamlit run app.py --server.address 0.0.0.0` opens it to the network.
+
+Live calls: the *call* tab of a workflow records a conversation with an expert (online, in person, or a phone on speaker) and
+writes it down with Whisper, on this computer; the sound is not kept, and only text goes to the model. Question cards
+show what to ask: six at most, three per row, coloured by priority, and flashing red when the expert contradicts themselves. The other
+questions wait, and take a place when one is free or when they matter more than a card on the board. Every few seconds Claude (Haiku by default) reads the last lines, says which
+questions were dealt with, withdraws the outdated ones, ranks the rest again and proposes better ones. A card closes only on words code finds in a line the interviewer did not say; and never on words said before the question came up. The
+card below it moves up, and *bring back* undoes it. Online, the microphone and the computer's sound are recorded apart, so
+each line has its speaker; with one microphone, the model tells the voices apart at the end. After the call you correct the
+transcript, then the expert's own words go through the interview under the same guardrails, and the chat asks about what is open.
 
 Deploying: the *workflows* page (in the sidebar) lists every workflow with its phase, version, checks, approved
 tests and deployed version. *Deploy* freezes the current version (its compiled code, the rulebook it came from,
@@ -218,10 +232,12 @@ The system prompts are cached.
 
 ## Known limits of this POC / next steps
 
-- Text input only (no attachments yet). The generated code already runs CSV and Excel files (Code & run tab).
+- Text and live calls only (no attachments yet). The generated code already runs CSV and Excel files (Code & run tab).
 - Several experts can share a workflow, but one at a time: while the model answers one, the others wait. A question goes
   to another expert only when someone passes it on. Accounts tell people apart; they are not security.
 - Best practices come from web search. Next: the company's own documents (RAG over policies).
+- Live calls are recorded by the computer the app runs on, one at a time, and online calls need Windows or Linux (macOS does not let
+  a program record what the computer plays). Speech recognition mishears names and numbers: read the transcript before building.
 - Coverage uses boundary sampling, not a solver, so "never fires" is a warning, not a proof.
 - Judgment steps escalate when run without a judge. An LLM judge with logging is the next step.
 - Lookups against reference tables (vendor lists, etc.) are not modelled yet.

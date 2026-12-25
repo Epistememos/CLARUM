@@ -62,8 +62,10 @@ def _settings_dialog() -> None:
     models = list(PRICES)
     cfg.model = c1.selectbox("Interviewer model", models, index=models.index(cfg.model) if cfg.model in models else 0)
     cfg.tester_model = c2.selectbox("Tester model", models, index=models.index(cfg.tester_model) if cfg.tester_model in models else 0)
-    cfg.effort = c1.select_slider("Effort", ["low", "medium", "high"], value=cfg.effort)
-    cfg.budget_usd = c2.number_input("Budget per interview (USD)", min_value=0.05, value=float(cfg.budget_usd), step=0.25)
+    cfg.call_model = c1.selectbox("Live call model", models, index=models.index(cfg.call_model) if cfg.call_model in models else 0,
+                                  help="asked every few seconds during a call: a fast one keeps up.")
+    cfg.effort = c2.select_slider("Effort", ["low", "medium", "high"], value=cfg.effort)
+    cfg.budget_usd = c1.number_input("Budget per interview (USD)", min_value=0.05, value=float(cfg.budget_usd), step=0.25)
     cfg.max_suggestions = st.slider("Best-practice suggestions", 0, 10, cfg.max_suggestions)
     cfg.mask_pii = st.checkbox("Mask personal data", cfg.mask_pii)
     cfg.web_search = st.checkbox("Web search for best practices", cfg.web_search)

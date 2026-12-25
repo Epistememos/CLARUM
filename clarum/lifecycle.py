@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from . import storage
+from .call import board
 from .deployment import registry
 from .deployment.checks import Checks
 from .interview.session import Session, blocking_issues, refresh_analysis
@@ -103,9 +104,10 @@ def deploy(workflow_id: str) -> dict:
 
 
 def delete(workflow_id: str) -> None:
-    """Remove a workflow everywhere: its session, its deployed versions and its links to the shared assets."""
+    """Remove a workflow everywhere: its session and calls, its deployed versions and its links to the shared assets."""
     if registry.live_version(workflow_id) is not None:
         raise registry.DeployError(["it is live: stop it from answering first"])
     storage.delete(workflow_id)
     registry.remove(workflow_id)
     ontology.forget(workflow_id)
+    board.delete_of(workflow_id)

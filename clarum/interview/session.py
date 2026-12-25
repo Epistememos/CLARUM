@@ -75,6 +75,14 @@ class TestRun(BaseModel):
     summary: str = ""
 
 
+class CallRef(BaseModel):
+    """What this workflow already took from one of its live calls."""
+
+    billed: int = 0  # requests of the call counted in this workflow's costs
+    built: int = 0  # parts of the conversation the rulebook was built from
+    done: bool = False
+
+
 class Session(BaseModel):
     id: str = Field(default_factory=lambda: uuid.uuid4().hex[:10])
     created: str = Field(default_factory=lambda: dt.datetime.now().isoformat(timespec="seconds"))
@@ -94,6 +102,7 @@ class Session(BaseModel):
     suggestions: list[Suggestion] = Field(default_factory=list)
     suggestion_index: int = 0
     test_runs: list[TestRun] = Field(default_factory=list)
+    calls: dict[str, CallRef] = Field(default_factory=dict)  # by call id
     review_queue: list[str] = Field(default_factory=list)
     issues: list[dict] = Field(default_factory=list)
     stats: dict = Field(default_factory=dict)

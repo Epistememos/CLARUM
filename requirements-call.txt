@@ -1,0 +1,6 @@
+# For live calls (optional): recording, and Whisper on this computer
+faster-whisper>=1.2
+soundcard>=0.4.6
+# the NVIDIA libraries Whisper needs on a graphics card; without a card it uses the processor
+nvidia-cublas-cu12>=12.9; sys_platform != "darwin"
+nvidia-cudnn-cu12>=9.29,<10; sys_platform != "darwin"

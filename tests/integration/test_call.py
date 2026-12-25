@@ -1,0 +1,166 @@
+"""A live call from start to rulebook, with stand-ins for the sound, Whisper and the model."""
+import json
+import time
+
+import numpy as np
+import pytest
+
+from clarum.call import audio, board, handover, live, whisper
+from clarum.config import Settings
+from clarum.interview import Expert, Session
+from clarum.llm.client import LLM, CallRecord, LLMError
+
+SAID = {"you": ["What starts it?", "And above five hundred?"],
+        "expert": ["An employee sends an expense.", "Above five hundred it is refused."]}
+
+
+@pytest.fixture
+def stand_ins(tmp_path, monkeypatch):
+    monkeypatch.setattr(board, "CALLS_DIR", tmp_path)
+    monkeypatch.setattr(live, "ENOUGH", 1)
+    monkeypatch.setattr(live, "_current", None)
+    heard = {}
+
+    def blocks(device, stop):
+        """Loud for each sentence, quiet between; the loudness says which sentence it is."""
+        for k in range(len(SAID["you"])):
+            time.sleep(0.15 if device.playback else 0)
+            for i in range(35):
+                yield np.full(1600, (0.2 + k / 10 + (0.05 if device.playback else 0)) if i < 25 else 0.0, "float32")
+            time.sleep(0.3)
+        while not stop.is_set():
+            time.sleep(0.01)
+            yield np.zeros(1600, "float32")
+
+    def transcribe(sound, language, hint):
+        code = round(float(sound.max()), 2)
+        who = "expert" if round(code * 100) % 10 == 5 else "you"
+        return [(0.0, SAID[who][int(round((code - 0.2) * 10 - (0.5 if who == "expert" else 0)))])]
+
+    def call(self, *, purpose, user, **kw):
+        self.ledger.calls.append(CallRecord(purpose=purpose, model="x", cost=0.01))
+        heard.setdefault(purpose, []).append(user)
+        return heard["model"](purpose, user)
+
+    monkeypatch.setattr(audio, "blocks", blocks)
+    monkeypatch.setattr(whisper, "load", lambda: None)
+    monkeypatch.setattr(whisper, "transcribe", transcribe)
+    monkeypatch.setattr(LLM, "__init__", lambda self, settings, ledger: setattr(self, "ledger", ledger))
+    monkeypatch.setattr(LLM, "call", call)
+    return heard
+
+
+def wait(until, seconds=8):
+    end = time.monotonic() + seconds
+    while not until():
+        assert time.monotonic() < end, "it never happened"
+        time.sleep(0.02)
+
+
+def test_a_call_is_written_down_and_its_cards_follow(stand_ins):
+    def model(purpose, user):
+        line = next((x for x in user.splitlines() if "EXPERT: An employee" in x), None)
+        card = next((x for x in user.splitlines() if "What starts this workflow" in x and x.startswith("- ") and "(must)" in x), None)
+        return {"answered": [{"card": card.split()[1], "line": int(line.split()[0]), "words": "sends an expense"}] if line and card else [],
+                "new": [{"text": "Is five hundred itself refused?", "why": "boundary", "importance": "must"}]}
+
+    stand_ins["model"] = model
+    call = board.Call(session_id="w", expert="Jane")
+    now = live.LiveCall(call, Settings(), {"you": audio.Device("m", "mic", False), "expert": audio.Device("s", "speakers", True)})
+    live.start(now)
+    with pytest.raises(live.AlreadyRunning):
+        live.start(live.LiveCall(board.Call(session_id="other", expert="Ben"), Settings(), {}))
+    wait(lambda: len(call.lines) == 4 and call.closed)
+    assert not now.problems
+    now.end()
+    wait(lambda: call.ended)
+    assert sorted(x.text for x in call.said() if x.who == "expert") == sorted(SAID["expert"])
+    assert call.cards[call.closed[0]].text.startswith("What starts") and call.line(call.cards[call.closed[0]].answer).who == "expert"
+    assert any("five hundred itself" in c.text for c in call.open_cards())
+    assert live.running() is None and board.of_session("w")[0].said() == call.said()
+
+
+def test_the_transcript_goes_on_when_the_model_fails(stand_ins):
+    def model(purpose, user):
+        raise LLMError("no answer")
+
+    stand_ins["model"] = model
+    call = board.Call(session_id="w", expert="Jane", mode="phone")
+    now = live.LiveCall(call, Settings(), {"room": audio.Device("m", "mic", False)})
+    live.start(now)
+    wait(lambda: len(call.lines) == 2 and "questions" in now.problems)
+    now.end()
+    wait(lambda: call.ended)
+    assert len(call.open_cards()) + len(call.waiting()) == len(board.STARTING_QUESTIONS) and all(x.who == "room" for x in call.lines)
+
+
+def talk(*lines, session="w") -> board.Call:
+    call = board.Call(session_id=session, expert="Jane", ended=True, seconds=60)
+    for i, (who, text) in enumerate(lines):
+        call.add_line(i * 5, who, text)
+    return call
+
+
+def rule(quote):
+    return {"op": "upsert", "kind": "term", "id": "late", "reason": "said on the call", "data_json": json.dumps(
+        {"name": "late", "definition": "after 60 days", "certainty": "stated", "source": {"origin": "expert", "quote": quote}})}
+
+
+def answer(*changes, question="Which day counts as the first one?"):
+    return {"changes": list(changes), "message_to_expert": "", "phase_signal": "continue", "question": {"text": question, "options": [], "targets": []}}
+
+
+def test_only_the_experts_words_are_stated_in_the_rulebook(stand_ins):
+    owner = Expert(id="me", name="Me")
+    call = talk(("you", "so it is late after thirty days, right?"), ("expert", "No. It is late after sixty days."))
+    for quote, certainty in (("late after sixty days", "stated"), ("late after thirty days", "inferred")):
+        stand_ins["model"] = lambda purpose, user: answer(rule(quote))
+        s = Session(id="w", owner="me", people=[owner], speaker="me")
+        assert handover.build(s, call) == []
+        term = s.workflow.terms[0]
+        assert term.certainty == certainty and s.speaker == "me" and s.calls[call.id].done
+        assert s.question.text.startswith("Which day")
+    assert "so it is late after thirty days" in stand_ins["interview"][-1]  # the model sees both sides
+    s = Session(id="w", owner="me", people=[owner], speaker="me")
+    stand_ins["model"] = lambda purpose, user: answer(rule("late after sixty days"))
+    handover.build(s, call)
+    assert s.workflow.terms[0].source.expert == "Jane"
+
+
+def test_a_long_call_is_built_in_parts_and_carries_on_after_a_failure(stand_ins, monkeypatch):
+    monkeypatch.setattr(handover, "PART", 8)
+    call = talk(*[x for k in range(3) for x in (("you", f"question {k}?"), ("expert", f"answer number {k} has quite a few words in it"))])
+    call.ledger.calls.append(CallRecord(purpose="call questions", model="x", cost=0.25))
+    fail = {"at": 2}
+
+    def model(purpose, user):
+        n = len(stand_ins["interview"])
+        if n == fail["at"]:
+            raise LLMError("network")
+        return answer(question=f"question after step {n}")
+
+    stand_ins["model"] = model
+    s = Session(id="w", speaker="me")
+    with pytest.raises(LLMError):
+        handover.build(s, call)
+    said = lambda: [m.text for m in s.transcript if m.role == "expert"]
+    assert s.calls[call.id].built == 1 and not s.calls[call.id].done and len(said()) == 1
+    assert handover.build(s, call) == [] and s.calls[call.id].done
+    assert said() == [f"answer number {k} has quite a few words in it" for k in range(3)]
+    assert s.question.text == "question after step 4" and sum(m.text.startswith("question after") for m in s.transcript) == 1
+    assert s.ledger.total == pytest.approx(0.25 + 0.04)  # the call's own cost once, and the four tries
+
+
+def test_one_microphone_is_told_apart_before_building(stand_ins):
+    call = talk(("room", "what starts it?"), ("room", "an employee sends an expense"))
+    stand_ins["model"] = lambda purpose, user: {"interviewer": [0]} if purpose == "call speakers" else answer()
+    s = Session(id="w", speaker="me")
+    assert handover.build(s, call) == []
+    assert [x.who for x in call.lines] == ["you", "expert"] and [m.text for m in s.transcript if m.role == "expert"] == ["an employee sends an expense"]
+    assert handover.build(Session(id="w"), talk(("you", "hello?"))) != []
+
+
+def test_a_call_leaves_with_its_workflow(stand_ins):
+    board.save(talk(("expert", "hello there"), session="gone")), board.save(talk(("expert", "hello there"), session="kept"))
+    board.delete_of("gone")
+    assert not board.of_session("gone") and board.of_session("kept")

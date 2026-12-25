@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.environ.get("CLARUM_DATA") or ROOT / "data")  # another folder: try things without touching yours
 SESSIONS_DIR = DATA_DIR / "sessions"
 OUTPUTS_DIR = DATA_DIR / "outputs"
+CALLS_DIR = DATA_DIR / "calls"
 
 # USD per million tokens: input, output, cache write (5 min), cache read
 PRICES: dict[str, tuple[float, float, float, float]] = {
@@ -44,6 +45,7 @@ class Settings(BaseModel):
     domain: Literal["compliance", "operations"] = "compliance"
     model: str = "claude-opus-5-5"
     tester_model: str = "claude-opus-5-5"
+    call_model: str = "claude-haiku-5-5"  # asked every few seconds of a live call: it has to be fast
     effort: Literal["low", "medium", "high"] = "low"
     budget_usd: float = 1.00
     mask_pii: bool = True

@@ -243,3 +243,16 @@ from `PRICES` is costed at the requested model's price.
 - Loading: Streamlit's file watcher froze the server for 7 to 9 seconds after every page (it scans every loaded library). It is
   off now, so a page loads in about 0.3 s, but code changes need a restart. The Anthropic library is loaded with the first
   question instead of the first page. A workflow object left in an open tab by older code is loaded again, not a crash.
+- Live calls (`clarum/call/`, the call tab): microphone and computer sound, Whisper large-v3-turbo on the graphics card (11 s of speech in
+  about 1 s; `small` on the processor without one), a board of question cards in three columns, transcript correction, then the rulebook.
+  Cutting at pauses, the filter for what Whisper invents in silence, and the hints come from the live call of my Rampart project.
+- Checked: 11 new tests (87 in all), 10 browser steps with real Whisper and a synthetic conversation, and real Haiku on a scripted
+  call (about $0.11 in all, most of it one rulebook build with Opus). The first instructions left answered cards up, the second closed
+  four too early in one run of three. Now the model must quote the answer and code looks it up: over five runs (45 cards), one closed
+  too early and three late. An answer takes about 5 s.
+- Not checked: a real call with two people, the microphone itself, French, an hour-long call, a computer without a graphics card.
+- After the first real call (4 minutes, Claude voice playing the expert): the board filled up to twelve cards and then had no room for
+  better ones, a contradiction card was closed by the very sentence that caused it, and a card with two questions in it never left.
+  Now six cards at most, the rest wait; a more important question replaces a less important card; Claude can withdraw and re-rank; a
+  question is only answered by what is said after it came up; urgent ones flash and stay until answered. Replayed that call
+  through the new board four times ($0.07). Haiku without its thinking step was four times faster (1.6 s, not 7 s) but repeated itself: not used.

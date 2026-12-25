@@ -212,4 +212,5 @@ p.cl-section { font-size: .72rem !important; font-weight: 500; letter-spacing: .
 .cl-dis p, .cl-dis { font-size: .88rem; line-height: 1.45; }
 .cl-dis .chg { font-family: $MONO; font-size: .76rem; color: $INK; background: $PANEL; padding: .3rem .5rem; margin: .35rem 0; }
 .cl-dis q { color: $DIM; }
+.st-key-cl_oncall { background: #ECECFA; border-left: 2px solid $ACCENT; padding: .3rem .7rem; font-size: .86rem; }
 .cl-login { max-width: 30rem; }
