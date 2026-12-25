@@ -13,6 +13,12 @@ CLARUM turns an expert's knowledge of one workflow into:
 8. the actions that follow, through Google's own MCP servers: runs on a Google Sheet, reports as Google Docs,
    Gmail drafts, and results written back, with a person confirming anything that changes what exists.
 
+## Demo (Rulebook generation)
+
+https://github.com/user-attachments/assets/2d79549c-6ad9-4f52-8a4c-bdc321f2ce0d
+
+
+
 ## Why I built this
 
 During my internship at Expedia I kept wondering how companies where mistakes are expensive (finance,
