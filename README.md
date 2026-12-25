@@ -15,7 +15,10 @@ CLARUM turns an expert's knowledge of one workflow into:
 
 ## Demo (Rulebook generation)
 
-https://github.com/user-attachments/assets/2d79549c-6ad9-4f52-8a4c-bdc321f2ce0d
+
+https://github.com/user-attachments/assets/2eba73b2-eb82-4a2a-bec1-acffcdffb110
+
+
 
 
 
