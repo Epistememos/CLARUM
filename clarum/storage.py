@@ -5,7 +5,7 @@ import json
 import threading
 from contextlib import contextmanager
 
-from .config import SESSIONS_DIR
+from .config import SESSIONS_DIR, write_file
 from .interview import Session, waiting_for
 
 _LOCK = threading.Lock()
@@ -33,10 +33,7 @@ def save(s: Session) -> None:
         if revision(s.id) > s.revision:
             raise Stale(f"{display_title(s)} was changed by someone else meanwhile")
         s.revision += 1
-        SESSIONS_DIR.mkdir(parents=True, exist_ok=True)
-        tmp = SESSIONS_DIR / f"{s.id}.json.tmp"
-        tmp.write_text(s.model_dump_json(indent=1), encoding="utf-8")
-        tmp.replace(SESSIONS_DIR / f"{s.id}.json")
+        write_file(SESSIONS_DIR / f"{s.id}.json", s.model_dump_json(indent=1))
 
 
 @contextmanager

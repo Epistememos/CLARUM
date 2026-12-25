@@ -264,3 +264,11 @@ from `PRICES` is costed at the requested model's price.
 - The top row changes only for an urgent question, or for a must know in place of something less. Undo restores the exact board if nothing
   moved since. Closed cards fade out, the others slide. A request of a call is given up after 30 s (one had stalled for minutes).
 - Replayed two real calls ($0.07): 12 new questions each. A few merges are debatable: a precise question can go into a broader one.
+- *Process so far*, during a call: the lines up to the expert's last words go through the rulebook build in the background (`lifecycle.process_call`),
+  then Haiku compares the board with the new rulebook and asks about its gaps. The rest is built after the call; if nothing is left, that
+  is done by itself. With the real model on a scripted call: 27 s for the first part, 14 s for the cards.
+- That test showed a correction getting lost: "the limit is 150, I was wrong" was acknowledged, but the rule kept 100. The instructions
+  forbade a change that code allows (one quoted from the newest message). Rewritten: 3 of 3 runs change the rule, 1 of 3 before. The
+  chat had the same problem.
+- A file being read at that moment could not be replaced on Windows, so a save could fail: it is tried again now.
+- Not checked: *process so far* on a real call, or with one microphone and the real model.

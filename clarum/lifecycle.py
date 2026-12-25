@@ -5,7 +5,8 @@ from dataclasses import dataclass
 from typing import Literal
 
 from . import storage
-from .call import board
+from .call import board, coach, handover
+from .call.live import Draft
 from .deployment import registry
 from .deployment.checks import Checks
 from .interview.session import Session, blocking_issues, refresh_analysis
@@ -111,3 +112,19 @@ def delete(workflow_id: str) -> None:
     registry.remove(workflow_id)
     ontology.forget(workflow_id)
     board.delete_of(workflow_id)
+
+
+def process_call(call: board.Call) -> Draft:
+    """Put what was said so far in a call in its rulebook, while the call goes on. Raises with the reason when it cannot."""
+    try:
+        with storage.editing(call.session_id, f"the call with {call.expert}"):
+            s = storage.load(call.session_id)
+            try:
+                refused = handover.build(s, call, ended=False)
+            finally:
+                storage.save(s)  # what a failed try cost, and the steps before it, count too
+    except storage.Busy as e:
+        raise RuntimeError(f"{e} is working on this workflow right now") from e
+    if refused:
+        raise RuntimeError(refused[0])
+    return Draft(about=coach.background(s), revision=s.revision, budget=max(0.0, s.settings.budget_usd - s.ledger.total + call.ledger.total))

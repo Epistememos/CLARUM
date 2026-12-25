@@ -9,7 +9,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from ..config import CALLS_DIR
+from ..config import CALLS_DIR, write_file
 from ..interview.guard import mask_pii
 from ..llm.client import Ledger
 from .meaning import MAYBE, MAYBE_URGENT, SAME, closeness, words
@@ -66,6 +66,7 @@ class Call(BaseModel):
     cards: dict[str, Card] = Field(default_factory=dict)
     columns: list[list[str]] = Field(default_factory=lambda: [[] for _ in range(COLUMNS)])  # open cards, top to bottom
     closed: list[str] = Field(default_factory=list)  # oldest first
+    marks: list[int] = Field(default_factory=list)  # where the user cut the call to process it: the number of the first line after each cut
     ledger: Ledger = Field(default_factory=Ledger)
 
     # ---- the cards ----------------------------------------------------------------------------
@@ -222,6 +223,10 @@ class Call(BaseModel):
         self.lines.append(line)
         return line
 
+    def cut(self) -> int:
+        """Where the call can be cut now: after the expert's last words, so that an open question stays with its answer."""
+        return max((x.n + 1 for x in self.lines if x.who != "you" and x.text.strip()), default=0)
+
     def said(self) -> list[Line]:
         return sorted((x for x in self.lines if x.text.strip()), key=lambda x: (x.t, x.n))
 
@@ -245,10 +250,7 @@ _LOCK = threading.Lock()
 
 def save(call: Call) -> None:
     with _LOCK:
-        CALLS_DIR.mkdir(parents=True, exist_ok=True)
-        tmp = CALLS_DIR / f"{call.id}.json.tmp"
-        tmp.write_text(call.model_dump_json(indent=1), encoding="utf-8")
-        tmp.replace(CALLS_DIR / f"{call.id}.json")
+        write_file(CALLS_DIR / f"{call.id}.json", call.model_dump_json(indent=1))
 
 
 def of_session(session_id: str) -> list[Call]:

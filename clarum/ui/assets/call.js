@@ -76,6 +76,7 @@ export default function (component) {
     ui.lines = lines;
     const atEnd = ui.talk.scrollHeight - ui.talk.scrollTop - ui.talk.clientHeight < 50;
     ui.talk.replaceChildren(...(data.lines.length ? data.lines.map(([at, who, text]) => {
+      if (who === 'part') return el('div', 'part', text);
       const row = el('div', who === 'you' ? 'you' : who === 'room' ? 'room' : 'expert');
       row.append(el('span', 'at', at), el('span', 'who', who === 'room' ? '' : who), el('span', 's', text));
       return row;

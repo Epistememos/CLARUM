@@ -6,7 +6,7 @@ import html
 import pandas as pd
 import streamlit as st
 
-from ... import storage
+from ... import lifecycle, storage
 from ...call import audio, board, coach, handover, live, whisper
 from ...interview import Session
 from .. import state
@@ -16,6 +16,7 @@ from ..widgets import markup, notice, section
 MODES = {"online": "online call", "in_person": "in person", "phone": "phone on speaker"}
 LANGUAGES = {"auto": "detect", "en": "english", "fr": "french"}
 SOMEONE = "someone without an account"
+WORTH_IT = 10  # new words of the expert before a part can be processed
 
 
 def render(s: Session) -> None:
@@ -105,7 +106,7 @@ def _start(s: Session, call: board.Call, sources: dict) -> None:
     names = [call.expert, *(e.id.replace("_", " ") for e in [*s.workflow.inputs, *s.workflow.outcomes])]
     hint = f"A call about {storage.display_title(s)}. " + ", ".join(names)[:300] + "."
     try:
-        live.start(live.LiveCall(call, settings, sources, about=coach.background(s), hint=hint))
+        live.start(live.LiveCall(call, settings, sources, about=coach.background(s), hint=hint, process=lifecycle.process_call))
     except live.AlreadyRunning as e:
         state.notify(f"{e}. end it first.")
     st.rerun()
@@ -117,6 +118,8 @@ def _start(s: Session, call: board.Call, sources: dict) -> None:
 def _board() -> None:
     now = live.latest()
     if now is None or now.call.ended:
+        st.rerun(scope="app")
+    if now.revision > state.current().revision:  # a part of the call is in the rulebook: the other tabs show it
         st.rerun(scope="app")
     for problem in list(now.problems.values()):
         notice(problem)
@@ -132,7 +135,7 @@ def _board() -> None:
             "columns": [[{"id": i, "text": call.cards[i].text, "why": call.cards[i].why, "importance": call.cards[i].importance}
                          for i in column] for column in call.columns],
             "closed": [_closed(call, i) for i in reversed(call.closed[-2:])],
-            "lines": [[board.clock(x.t), names[x.who] if x.who != "room" else "room", x.text] for x in call.said()],
+            "lines": _lines(call, names, now.processing),
             "waiting": len(call.waiting()),
             "empty": "preparing the questions..." if not call.cards else "nothing left on the board. new questions appear as you talk.",
         }
@@ -147,9 +150,32 @@ def _board() -> None:
         if st.button("end the call", type="primary", disabled=now.ending):
             now.end()
             st.rerun(scope="fragment")
+        n = len(call.marks)
+        if st.button(f"processing part {n}..." if now.processing else "process so far", disabled=now.processing or now.ending or now.unprocessed() < WORTH_IT,
+                     help="puts what was said until now in the rulebook, and asks about its gaps. keep talking: it takes about 20 seconds. "
+                          "best when a topic is finished."):
+            now.process_so_far()
+            st.rerun(scope="fragment")
         if st.button("resume" if now.paused else "pause", disabled=now.ending, help="nothing is recorded while paused"):
             now.paused = not now.paused
             st.rerun(scope="fragment")
+
+
+def _lines(call: board.Call, names: dict, processing: bool) -> list[list]:
+    """The transcript, with a line across it where a part ends."""
+    out, marks = [], list(enumerate(call.marks, 1))
+
+    def across() -> None:
+        k, _ = marks.pop(0)
+        out.append(["", "part", f"part {k} " + ("is being put in the rulebook" if processing and not marks else "is in the rulebook")])
+
+    for x in call.said():
+        while marks and x.n >= marks[0][1]:
+            across()
+        out.append([board.clock(x.t), names[x.who], x.text])
+    while marks:
+        across()
+    return out
 
 
 def _closed(call: board.Call, card_id: str) -> dict:
@@ -169,10 +195,13 @@ def _problems_of_the_last(s: Session) -> None:
 
 def _afterwards(s: Session, call: board.Call, first: bool) -> None:
     ref = s.calls.get(call.id)
-    if len(call.ledger.calls) > (ref.billed if ref else 0):
+    fresh = not st.session_state.get("outdated")  # if not, the next run does it
+    if fresh and len(call.ledger.calls) > (ref.billed if ref else 0):
         state.change(lambda work: handover.bill(work, call), spinner="counting...")
-        s = state.current()
-        ref = s.calls.get(call.id)
+        ref = state.current().calls.get(call.id)
+    if fresh and ref and ref.built and not ref.done and not handover.parts(call, ref.taken):  # all processed during the call
+        state.change(handover.build, call, spinner="counting...")
+        ref = state.current().calls.get(call.id)
     done, begun = bool(ref and ref.done), bool(ref and ref.built)
     when = call.started[:16].replace("T", " ")
     section(f"call with {html.escape(call.expert)}, {when}, {board.clock(call.seconds)}")
@@ -181,8 +210,11 @@ def _afterwards(s: Session, call: board.Call, first: bool) -> None:
     else:
         if first:
             st.markdown("read what was written down and correct what was misheard: the rulebook is built from the expert's lines, word for word.")
-        _correct(call, locked=begun)
-        if st.button("carry on building the rulebook" if begun else "build the rulebook from this call", type="primary", key=f"build_{call.id}"):
+        if begun:
+            with st.expander("already in the rulebook"):
+                _correct(call, locked=True, until=ref.taken)
+        _correct(call, locked=False, since=ref.taken if begun else 0)
+        if st.button("add the rest to the rulebook" if begun else "build the rulebook from this call", type="primary", key=f"build_{call.id}"):
             _build(call)
     unasked = [c for c in call.cards.values() if c.status == "open"]
     if unasked:
@@ -200,13 +232,13 @@ def _build(call: board.Call) -> None:
     st.rerun()
 
 
-def _correct(call: board.Call, locked: bool) -> None:
+def _correct(call: board.Call, locked: bool, since: int = 0, until: int | None = None) -> None:
     """The transcript as a table: who said it and the words can be corrected, until the rulebook is built from it."""
-    lines, names = call.said(), {"you": "you", "expert": "expert", "room": "?"}
+    lines, names = [x for x in call.said() if since <= x.n and (until is None or x.n < until)], {"you": "you", "expert": "expert", "room": "?"}
     table = pd.DataFrame({"at": [board.clock(x.t) for x in lines], "who": [names[x.who] for x in lines], "said": [x.text for x in lines]})
     height = min(340, 35 * (len(lines) + 1) + 3)
     if locked:
-        st.dataframe(table, hide_index=True, width="stretch", height=height, key=f"lines_{call.id}")
+        st.dataframe(table, hide_index=True, width="stretch", height=height, key=f"lines_{call.id}_locked")
         return
     edited = st.data_editor(table, hide_index=True, width="stretch", height=height, disabled=["at"], key=f"lines_{call.id}", column_config={
         "at": st.column_config.TextColumn(width=60), "said": st.column_config.TextColumn(width=900),

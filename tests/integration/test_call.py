@@ -1,12 +1,14 @@
 """A live call from start to rulebook, with stand-ins for the sound, Whisper and the model."""
 import json
+import threading
 import time
 
 import numpy as np
 import pytest
 
+from clarum import lifecycle, storage
 from clarum.call import audio, board, coach, handover, live, meaning, whisper
-from clarum.config import Settings
+from clarum.config import Settings, write_file
 from clarum.interview import Expert, Session
 from clarum.llm.client import LLM, CallRecord, LLMError
 
@@ -188,3 +190,67 @@ def test_a_call_leaves_with_its_workflow(stand_ins):
     board.save(talk(("expert", "hello there"), session="gone")), board.save(talk(("expert", "hello there"), session="kept"))
     board.delete_of("gone")
     assert not board.of_session("gone") and board.of_session("kept")
+
+
+def test_a_part_is_processed_while_the_call_goes_on(stand_ins, tmp_path, monkeypatch):
+    monkeypatch.setattr(storage, "SESSIONS_DIR", tmp_path / "sessions")
+    storage.save(Session(id="w", title="t"))
+    monkeypatch.setattr(coach, "background", lambda s: f"terms: {[t.name for t in s.workflow.terms]}. ")
+    call = board.Call(session_id="w", expert="Jane")
+    for who, text in (("you", "when is it late?"), ("expert", "it is late after sixty days"), ("you", "and who signs?")):
+        call.add_line(len(call.lines), who, text)
+    now = live.LiveCall(call, Settings(), {}, process=lifecycle.process_call)
+    going, fail = threading.Event(), [True]
+
+    def model(purpose, user):
+        going.wait(5)
+        if fail:
+            fail.pop()
+            raise LLMError("network")
+        return answer(rule("late after sixty days"))
+
+    stand_ins["model"] = model
+    now.process_so_far(), now.process_so_far()  # a second click does nothing
+    assert now.processing and call.marks == [2]  # the question without its answer stays for the next part
+    call.add_line(9, "expert", "the manager signs")  # the call goes on meanwhile
+    going.set()
+    wait(lambda: not now.processing)
+    assert "network" in now.problems["part"] and call.marks == [] and not storage.load("w").workflow.terms
+
+    going.clear()
+    now.process_so_far()
+    assert call.marks == [4]
+    with pytest.raises(storage.Busy), storage.editing("w", "somebody"):
+        pass
+    going.set()
+    wait(lambda: not now.processing)
+    s = storage.load("w")
+    assert not now.problems and "late" in now.about and "before line 4" in now.about and now.revision == s.revision
+    assert s.calls[call.id].taken == 4 and not s.calls[call.id].done and s.workflow.terms[0].certainty == "stated"
+    assert now.unprocessed() == 0
+
+    call.add_line(20, "you", "still sixty?"), call.add_line(22, "expert", "no, make it ninety days")
+    changed = rule("make it ninety days")
+    changed["data_json"] = changed["data_json"].replace("after 60 days", "after 90 days")
+    stand_ins["model"] = lambda purpose, user: answer(changed)
+    assert handover.build(s, call) == [] and s.calls[call.id].done
+    assert s.workflow.terms[0].definition == "after 90 days"  # what is said last counts
+    last = stand_ins["interview"][-1]
+    assert "said_just_before" in last and [m.text for m in s.transcript if m.role == "expert"] == ["it is late after sixty days\nthe manager signs", "no, make it ninety days"]
+
+
+def test_a_call_processed_to_the_end_needs_no_more_building(stand_ins):
+    call, s = talk(("expert", "it is late after sixty days")), Session(id="w")
+    stand_ins["model"] = lambda purpose, user: answer(rule("late after sixty days"))
+    assert handover.build(s, call, ended=False) == [] and s.phase == "clarify" and s.question
+    assert not s.calls[call.id].done and handover.build(s, call, ended=False) != []
+    assert handover.build(s, call) == [] and s.calls[call.id].done and len(stand_ins["interview"]) == 1
+
+
+def test_a_file_that_is_being_read_is_still_replaced(tmp_path):
+    path = tmp_path / "x.json"
+    write_file(path, "old")
+    reader = path.open()
+    threading.Timer(0.1, reader.close).start()
+    write_file(path, "new")
+    assert path.read_text() == "new"

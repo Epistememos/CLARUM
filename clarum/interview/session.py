@@ -80,6 +80,7 @@ class CallRef(BaseModel):
 
     billed: int = 0  # requests of the call counted in this workflow's costs
     built: int = 0  # parts of the conversation the rulebook was built from
+    taken: int = 0  # the lines with a lower number are in them
     done: bool = False
 
 

@@ -8,6 +8,8 @@ from __future__ import annotations
 import queue
 import threading
 import time
+from collections.abc import Callable
+from dataclasses import dataclass
 
 from ..config import Settings
 from ..llm.client import LLM, BudgetExceeded, LLMError
@@ -21,9 +23,20 @@ class AlreadyRunning(RuntimeError):
     pass
 
 
+@dataclass(frozen=True)
+class Draft:
+    """What comes back when a part of the call was put in the rulebook."""
+
+    about: str  # the rulebook, for the next questions
+    revision: int  # of the saved workflow
+    budget: float  # what the call may cost in all, now that the workflow has paid for this
+
+
 class LiveCall:
-    def __init__(self, call: Call, settings: Settings, sources: dict[str, audio.Device], about: str = "", hint: str = "") -> None:
-        """sources: who is heard ("you", "expert" or "room") -> the device. about: the rulebook so far. hint: words to expect."""
+    def __init__(self, call: Call, settings: Settings, sources: dict[str, audio.Device], about: str = "", hint: str = "",
+                 process: Callable[[Call], Draft] | None = None) -> None:
+        """sources: who is heard ("you", "expert" or "room") -> the device. about: the rulebook so far. hint: words to expect.
+        process: puts what was said so far in the rulebook."""
         self.call, self.about, self.hint, self.sources = call, about, hint, sources
         self.settings = settings.model_copy(update={"model": settings.call_model})
         self.lock = threading.RLock()  # held for every read or change of the call
@@ -31,6 +44,8 @@ class LiveCall:
         self.problems: dict[str, str] = {}  # where -> what is wrong, shown while it lasts
         self.status = "loading whisper"
         self.thinking = self.paused = self.ending = False
+        self.processing, self.revision = False, 0  # a part is being put in the rulebook; the workflow as saved by the last one
+        self._process, self._part, self._fresh = process, None, False  # fresh: the cards have not seen the new rulebook yet
         self._stop, self._heard, self._pieces = threading.Event(), threading.Event(), queue.Queue()
         self._begun = time.monotonic()
         self._threads: list[threading.Thread] = []
@@ -69,6 +84,24 @@ class LiveCall:
         with self.lock:
             self.call.reopen_card(card_id)
             save(self.call)
+
+    def unprocessed(self) -> int:
+        """Words of the expert since the last cut."""
+        since = self.call.marks[-1] if self.call.marks else 0
+        return sum(len(words(x.text)) for x in self.call.lines if x.n >= since and x.who != "you")
+
+    def process_so_far(self) -> None:
+        """Cut the call here and put what came before in the rulebook, in the background. Recording and the cards go on."""
+        with self.lock:
+            if self._process is None or self.processing or self.ending or not self.unprocessed():
+                return
+            until = self.call.cut()
+            self.call.marks.append(until)
+            part = self.call.model_copy(deep=True)
+            part.lines = part.lines[:until]
+            self.processing = True
+            self._part = threading.Thread(target=self._process_part, args=(part, until), daemon=True)
+            self._part.start()
 
     # ---- the threads --------------------------------------------------------------------------
 
@@ -150,6 +183,27 @@ class LiveCall:
         finally:
             self.thinking = False
 
+    def _process_part(self, part: Call, until: int) -> None:
+        try:
+            draft = self._process(part)
+            with self.lock:
+                for x in part.lines:  # one microphone: who said what is known now
+                    if self.call.lines[x.n].who == "room":
+                        self.call.lines[x.n].who = x.who
+                self.about = (f"{draft.about}The rulebook holds what was said before line {until}. When a later line says otherwise, the later line counts.\n\n"
+                              if draft.about else self.about)
+                self.settings.budget_usd, self.revision, self._fresh = draft.budget, draft.revision, bool(draft.about)
+            self.problems.pop("part", None)
+        except Exception as e:  # what was said is still there for the next try, or for the end
+            with self.lock:
+                self.call.marks.remove(until)
+            self.problems["part"] = f"this part is not in the rulebook yet: {e}. the call goes on; try again when you like"
+        finally:
+            with self.lock:
+                save(self.call)
+            self.processing = False
+            self._heard.set()
+
     def _keep_board(self) -> None:
         try:
             meaning.load()
@@ -164,6 +218,12 @@ class LiveCall:
             while not self._written.is_set():
                 self._heard.wait(1)
                 self._heard.clear()
+                if self._fresh and not self.ending:
+                    self._fresh = False
+                    if not self._ask(llm, coach.refine, 4):
+                        self._fresh = True
+                        self._stop.wait(RETRY)
+                    continue
                 if self._new >= ENOUGH or (self._new and time.monotonic() - self._last > QUIET):
                     if not self._ask(llm, coach.listen):
                         self._stop.wait(RETRY)
@@ -184,6 +244,10 @@ class LiveCall:
             t.join()
         self._pieces.put(None)
         writer.join()
+        with self.lock:
+            part = self._part
+        if part:
+            part.join()
         board.join()
         with self.lock:
             self.call.ended = True

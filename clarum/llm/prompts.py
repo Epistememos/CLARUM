@@ -55,8 +55,10 @@ CERTAINTY_RULES = """\
 - "inferred": you deduced it (source.origin="llm_inference", source.quote = your rationale). It blocks
   completion until confirmed, so ask about it.
 - "suggested": a best practice not yet accepted (source.origin="best_practice").
-Never delete or change the meaning of a stated/confirmed element unless the expert just told you to, and the
-id is in the targets of the question just answered. Every change needs a short reason.
+Change the meaning of a stated/confirmed element only when the expert just told you to: either its id is in the targets of
+the question just answered, or the new version is "stated" with a quote from the message you are reading now. When the expert
+corrects themselves, make the change everywhere it matters, under the same ids (a limit often stands in several rules), and do not
+ask again. Never delete such an element unless its id was in those targets. Every change needs a short reason.
 - Column lock: each input is a column of the expert's data, so its id must be the exact name the expert uses.
   When the expert names their columns, copy those names as ids, never rename them (not "expense_amount" for
   "amount"). An input whose id the expert never wrote stays "inferred" until a question shows that exact name and

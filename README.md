@@ -215,6 +215,10 @@ free place is filled from below, and *bring back* undoes it. Online, the microph
 each line has its speaker; with one microphone, the model tells the voices apart at the end. After the call you correct the
 transcript, then the expert's own words go through the interview under the same guardrails, and the chat asks about what is open.
 
+During a call, *process so far* puts what was said until then in the rulebook, in about 20 seconds, while you keep talking. What the
+rulebook still lacks comes back as question cards, and what is said next becomes part 2. If the expert corrects something later, the
+rule changes with it. Each click costs about $0.10 with Opus, so use it when a topic is finished.
+
 Deploying: the *workflows* page (in the sidebar) lists every workflow with its phase, version, checks, approved
 tests and deployed version. *Deploy* freezes the current version (its compiled code, the rulebook it came from,
 and a manifest with the code's sha256), but only when the code compiles, nothing blocks in the checklist and every

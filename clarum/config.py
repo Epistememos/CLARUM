@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import time
 from pathlib import Path
 from typing import Literal
 
@@ -52,3 +53,18 @@ class Settings(BaseModel):
     use_fallbacks: bool = True
     web_search: bool = True
     max_suggestions: int = 5
+
+
+def write_file(path: Path, text: str) -> None:
+    """Replace a file in one go. Windows refuses while somebody reads the old one, which takes a moment."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    for wait in (0.01, 0.03, 0.1, 0.3, 0.5, None):
+        try:
+            tmp.replace(path)
+            return
+        except PermissionError:
+            if wait is None:
+                raise
+            time.sleep(wait)

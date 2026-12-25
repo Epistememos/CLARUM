@@ -119,6 +119,15 @@ def listen(call: Call, llm: LLM, about: str) -> dict:
     return collapse(call, llm, out)
 
 
+def refine(call: Call, llm: LLM, about: str) -> dict:
+    """Part of the call was just turned into a rulebook: what that shows is missing."""
+    ask = ("The rulebook above was just built from the first part of this call. Compare it with the board. Withdraw the questions it answers "
+           "or overtakes. This time you may give up to 4 new questions: those that close what is open in it, the gap that would make the most cases "
+           "come out wrong first. The transcript goes on after the part it was built from: do not ask what was answered since.")
+    out = llm.call(purpose="call questions", system=SYSTEM, user=_message(call, about, ask), schema=SCHEMA, max_tokens=6000, patience=30)
+    return collapse(call, llm, out)
+
+
 def collapse(call: Call, llm: LLM, out: dict) -> dict:
     """Mark the new questions that ask what a card asks already, where the words alone do not settle it. A short question to the model,
     under a second, and only for the few that are near a card. Without an answer they count as new."""
