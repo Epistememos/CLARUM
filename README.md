@@ -91,6 +91,59 @@ The offline tests run on every push (GitHub Actions); they need no API key.
 
 ## Architecture
 
+The arrows follow the work, from what the expert says to what runs. Blue packages use a model, grey ones are plain
+code, and everything meets at the rulebook.
+
+```mermaid
+flowchart TB
+    expert(["Expert"])
+    ui["<b>ui</b><br/>the Streamlit app"]
+
+    subgraph write["1. Write the rulebook, with a model"]
+        direction LR
+        livecall["<b>call</b><br/>live call: transcript<br/>and question cards"]
+        interview["<b>interview</b><br/>questions, guardrails,<br/>test rounds"]
+        llm["<b>llm</b><br/>Claude client,<br/>costs and budget"]
+        livecall -->|handover| interview
+        interview <-.-> llm
+    end
+
+    rulebook[("<b>rulebook</b><br/>formal model, checklist,<br/>compiler: the source of truth")]
+
+    subgraph run["2. Run it, with no model"]
+        direction LR
+        deployment["<b>deployment</b><br/>checked, frozen versions<br/>and the local API"]
+        actions["<b>actions</b><br/>outbox: a person confirms<br/>sends and sheet updates"]
+        deployment -->|results| actions
+    end
+
+    subgraph share["3. Share and connect it"]
+        direction LR
+        ontology["<b>ontology</b><br/>assets shared<br/>across rulebooks"]
+        export["<b>export</b><br/>PDF, code, tests,<br/>Obsidian vault"]
+        ontology --> export
+    end
+
+    google(["Google Workspace"])
+
+    expert <--> ui
+    ui --> write
+    write -->|"changes checked by code"| rulebook
+    rulebook -->|"compiled Python"| run
+    rulebook --> share
+    actions --> google
+
+    classDef model fill:#dbe4ff,stroke:#3b5bdb,color:#111
+    classDef code fill:#f4f4f1,stroke:#555,color:#111
+    classDef core fill:#111,stroke:#111,color:#fff
+    class livecall,interview,llm,ontology model
+    class ui,deployment,actions,export code
+    class rulebook core
+```
+
+<details>
+<summary>Every file, package by package</summary>
+
 ```
 app.py              the entry point: page setup, sidebar, current page
 clarum/
@@ -125,6 +178,8 @@ clarum/
     tabs/           one module per tab of an open workflow
     assets/         the stylesheets and the browser code (.css, .js)
 ```
+
+</details>
 
 A package imports only from those it builds on: `rulebook` from none, `deployment` only from `rulebook` (so nothing that
 runs in production can reach a model), `ui` from all. `tests/unit/test_architecture.py` checks it.
