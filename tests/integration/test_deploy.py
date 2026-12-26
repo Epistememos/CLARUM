@@ -1,11 +1,16 @@
 """Deploying a rulebook: only a checked, tested version goes live; requests are answered by its frozen code."""
+import hashlib
+import http.client
 import json
+import socket
 import threading
+import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from clarum.deployment import registry, serve
+from clarum.deployment import api, registry, serve
 from clarum.deployment.checks import run_checks
 from clarum.rulebook.ir import TestCase as Case
 
@@ -55,6 +60,7 @@ def test_deploy_freezes_the_version_and_answers_with_it():
     wf = approved_workflow(version=3)
     m = registry.deploy("w1", wf)
     assert m["version"] == 3 and m["tests_passed"] == 2 and len(m["sha256"]) == 64
+    assert hashlib.sha256((registry.DEPLOY_DIR / "w1" / "v3" / "workflow.py").read_bytes()).hexdigest() == m["sha256"]
     assert registry.live_version("w1") == 3
     out = registry.run("w1", LATE)
     assert out["outcome"] == "reject" and out["version"] == 3
@@ -104,3 +110,80 @@ def test_a_stale_checklist_cannot_let_a_blocked_version_through():
     assert problems and "blocking" in problems[0]
     with pytest.raises(registry.DeployError):
         registry.deploy("w1", wf)
+
+
+def test_the_api_refuses_broken_requests_and_stays_up():
+    registry.deploy("w1", approved_workflow())
+    srv = serve.make_server(0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+    def status(body, headers=None):
+        c = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=5)
+        c.request("POST", "/workflows/w1/run", body, headers or {})
+        return c.getresponse().status
+
+    try:
+        assert status(b"\xff\xfe\x00") == 400
+        assert status(b'{"records": "x"}') == 400
+        assert status(None, {"Content-Length": "abc"}) == 400
+        assert status(None, {"Content-Length": "-1"}) == 400
+        assert status(json.dumps(FINE)) == 200
+        with pytest.raises(OSError):  # two servers on one port: requests would go to either
+            serve.make_server(srv.server_address[1])
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+@pytest.mark.parametrize("amount", ["Infinity", "NaN", "1e999999", "7.500,50", "7,5", "1,23,456", ",500", True, [1]])
+def test_a_number_that_cannot_be_read_is_never_decided(amount):
+    registry.deploy("w1", approved_workflow())
+    assert registry.run("w1", {**FINE, "amount": amount})["outcome"] == "INVALID_INPUT"
+
+
+@pytest.mark.parametrize("amount", ["20", " 20.50 ", 20, 20.5, "1,234.50", "-1,234", "0"])
+def test_ordinary_numbers_are_read(amount):
+    registry.deploy("w1", approved_workflow())
+    assert registry.run("w1", {**FINE, "amount": amount})["status"] == "ok"
+
+
+def test_requests_at_the_same_time_are_all_answered_and_logged_while_versions_switch():
+    registry.deploy("w1", approved_workflow(version=3))
+    registry.deploy("w1", approved_workflow(version=4))
+    with ThreadPoolExecutor(8) as pool:
+        answers = [pool.submit(registry.run, "w1", FINE) for _ in range(300)]
+        for i in range(60):
+            registry.set_live("w1", 3 + i % 2)
+        assert all(a.result()["outcome"] == "approve" for a in answers)
+    assert len(registry.runs("w1")) == 300
+
+
+def test_only_the_code_that_passed_the_checks_runs(tmp_path):
+    registry.deploy("w1", approved_workflow())
+    assert registry.run("w1", FINE)["outcome"] == "approve"
+    f = tmp_path / "w1" / "v3" / "workflow.py"
+    f.write_text(f.read_text(encoding="utf-8") + "\n# edited\n", encoding="utf-8")
+    registry._CACHE.clear()
+    with pytest.raises(registry.DeployError, match="changed after it was deployed"):
+        registry.run("w1", FINE)
+
+
+def test_deploying_the_same_number_again_replaces_what_is_in_memory():
+    registry.deploy("w1", approved_workflow())
+    before = registry.load_version("w1", 3)[0]
+    wf = approved_workflow()
+    wf.meta.name = "renamed"
+    registry.deploy("w1", wf)
+    assert registry.load_version("w1", 3)[0] is not before
+
+
+def test_starting_the_api_twice_keeps_one():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    first = api.start(port)
+    try:
+        assert api.start(port)["pid"] == first["pid"]
+    finally:
+        api.stop()
+    assert api.status() is None

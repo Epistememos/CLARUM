@@ -1,4 +1,5 @@
 """Google tools, report templates and the outbox, against in-process MCP servers standing in for Google's."""
+import csv
 import pytest
 from pydantic import BaseModel
 
@@ -223,3 +224,19 @@ def test_every_row_of_a_run_is_decided_by_the_same_version(monkeypatch):
     monkeypatch.setattr(registry, "run", run)
     outbox.start("w1", [LATE, FINE], "upload")
     assert used == [2, 2]
+
+
+def test_the_decision_on_every_row_is_kept_even_when_nothing_else_is_asked():
+    wf = workflow_with_actions()
+    wf.reports = []
+    for o in wf.outcomes:
+        o.message = None
+    registry.deploy("w1", wf)
+    rows = [{**LATE, "note": "=1+1"}, {**FINE, "note": "caf\u00e9, \"ok\""}, {**FINE, "amount": "-5"}]
+    run, results = outbox.start("w1", rows, "file x.csv")
+    with open(outbox.results_file(run.id), encoding="utf-8", newline="") as f:
+        kept = list(csv.DictReader(f))
+    assert [(r["row"], r["result"], r["reason"]) for r in kept] == [(str(k), r["outcome"], r["reason"]) for k, r in enumerate(results, 1)]
+    assert [r["note"] for r in kept] == ["'=1+1", "caf\u00e9, \"ok\"", ""]  # a formula from the data stays text
+    assert kept[2]["amount"] == "-5"
+    assert [r.id for r in outbox.recent()] == [run.id] and run.actions == []

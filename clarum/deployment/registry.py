@@ -15,10 +15,14 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
+import os
 import shutil
+import threading
+import time
+from contextlib import contextmanager
 from pathlib import Path
 
-from ..config import DATA_DIR
+from ..config import DATA_DIR, write_file
 from ..rulebook import compiler, messages
 from ..rulebook.ir import Workflow
 from .checks import run_checks
@@ -40,6 +44,16 @@ def now() -> str:
     return dt.datetime.now().isoformat(timespec="seconds")
 
 
+def _read(path: Path) -> str:
+    """Windows can refuse a read at the moment the file is replaced."""
+    for _ in range(20):
+        try:
+            return path.read_text(encoding="utf-8")
+        except PermissionError:
+            time.sleep(0.01)
+    return path.read_text(encoding="utf-8")
+
+
 # ---- deploying, going back, stopping ------------------------------------------------------------
 
 def deploy(workflow_id: str, wf: Workflow, by: str = "expert") -> dict:
@@ -50,12 +64,12 @@ def deploy(workflow_id: str, wf: Workflow, by: str = "expert") -> dict:
     source = compiler.compile_workflow(wf)
     vdir = _dir(workflow_id) / f"v{wf.version}"
     vdir.mkdir(parents=True, exist_ok=True)
-    (vdir / "workflow.py").write_text(source, encoding="utf-8")
-    (vdir / "model.json").write_text(wf.model_dump_json(indent=1), encoding="utf-8")
+    write_file(vdir / "workflow.py", source)
+    write_file(vdir / "model.json", wf.model_dump_json(indent=1))
     manifest = {"workflow_id": workflow_id, "name": wf.meta.name, "version": wf.version, "deployed": now(), "by": by,
                 "rules": sum(len(d.rules) for d in wf.decisions), "tests_passed": len(wf.tests),
                 "sha256": hashlib.sha256(source.encode("utf-8")).hexdigest()}
-    (vdir / "manifest.json").write_text(json.dumps(manifest, indent=1), encoding="utf-8")
+    write_file(vdir / "manifest.json", json.dumps(manifest, indent=1))
     set_live(workflow_id, wf.version)
     return manifest
 
@@ -68,7 +82,7 @@ def set_live(workflow_id: str, version: int | None) -> None:
         return
     if not (_dir(workflow_id) / f"v{version}" / "workflow.py").exists():
         raise DeployError([f"version {version} was never deployed"])
-    live.write_text(json.dumps({"version": version, "since": now()}), encoding="utf-8")
+    write_file(live, json.dumps({"version": version, "since": now()}))
 
 
 def remove(workflow_id: str) -> None:
@@ -80,7 +94,10 @@ def remove(workflow_id: str) -> None:
 
 def live_version(workflow_id: str) -> int | None:
     p = _dir(workflow_id) / "live.json"
-    return json.loads(p.read_text(encoding="utf-8"))["version"] if p.exists() else None
+    try:
+        return json.loads(_read(p))["version"]
+    except FileNotFoundError:
+        return None
 
 
 def versions(workflow_id: str) -> list[int]:
@@ -91,7 +108,7 @@ def versions(workflow_id: str) -> list[int]:
 
 
 def manifest(workflow_id: str, version: int) -> dict:
-    return json.loads((_dir(workflow_id) / f"v{version}" / "manifest.json").read_text(encoding="utf-8"))
+    return json.loads(_read(_dir(workflow_id) / f"v{version}" / "manifest.json"))
 
 
 def runs(workflow_id: str, last: int | None = None) -> list[dict]:
@@ -128,18 +145,46 @@ def live_workflows() -> list[dict]:
 
 # ---- answering a request ------------------------------------------------------------------------
 
-_CACHE: dict[tuple[str, int], tuple] = {}
+_CACHE: dict[tuple[str, int, str], tuple] = {}
+_LOG_LOCK = threading.Lock()
+
+
+@contextmanager
+def _alone(path: Path):
+    """One writer at a time, among threads and among programs (the app and the API log to the same file)."""
+    with _LOG_LOCK, open(path, "a+b") as f:
+        if os.name == "nt":
+            import msvcrt
+            while True:
+                try:
+                    f.seek(0)
+                    msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError:
+                    time.sleep(0.002)
+            try:
+                yield
+            finally:
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(f, fcntl.LOCK_EX)  # released when the file closes
+            yield
 
 
 def _model(workflow_id: str, version: int) -> Workflow:
-    return Workflow.model_validate_json((_dir(workflow_id) / f"v{version}" / "model.json").read_text(encoding="utf-8"))
+    return Workflow.model_validate_json(_read(_dir(workflow_id) / f"v{version}" / "model.json"))
 
 
 def load_version(workflow_id: str, version: int) -> tuple:
-    """(module, rulebook) of one deployed version."""
-    key = (workflow_id, version)
-    if key not in _CACHE:  # a deployed version never changes, so it is loaded once
-        src = (_dir(workflow_id) / f"v{version}" / "workflow.py").read_text(encoding="utf-8")
+    """(module, rulebook) of one deployed version. Code that is not the code that passed the checks never runs."""
+    sha = manifest(workflow_id, version)["sha256"]
+    key = (workflow_id, version, sha)  # deployed again under the same number: loaded again
+    if key not in _CACHE:
+        src = _read(_dir(workflow_id) / f"v{version}" / "workflow.py")
+        if hashlib.sha256(src.encode("utf-8")).hexdigest() != sha:
+            raise DeployError([f"the code of version {version} was changed after it was deployed: deploy it again"])
         _CACHE[key] = (compiler.load(src, f"deployed_{workflow_id}_v{version}"), _model(workflow_id, version))
     return _CACHE[key]
 
@@ -160,7 +205,8 @@ def run(workflow_id: str, record: dict, version: int | None = None) -> dict:
     msg = messages.for_result(wf, result)
     if msg:
         out["message"] = msg
-    with open(_dir(workflow_id) / "runs.jsonl", "a", encoding="utf-8") as f:
+    folder = _dir(workflow_id)
+    with _alone(folder / "runs.lock"), open(folder / "runs.jsonl", "a", encoding="utf-8") as f:
         f.write(json.dumps({"at": now(), "version": version, "outcome": out["outcome"], "status": out["status"]},
                            default=str) + "\n")
     return out

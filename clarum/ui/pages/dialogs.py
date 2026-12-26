@@ -17,7 +17,7 @@ from ..widgets import markup, read_table, table
 @st.dialog("run")
 def run_dialog(sid: str, name: str) -> None:
     st.markdown(f"run **{html.escape(name)}** on a google sheet or a file. each row is decided by the live version; "
-                "what the rulebook asks for then waits in the outbox.")
+                "the results, and what the rulebook asks for, are then in the outbox.")
     url = st.text_input("google sheet (link)", placeholder="https://docs.google.com/spreadsheets/d/...",
                         disabled=not google.signed_in(), help=None if google.signed_in() else "connect google first (connections)")
     up = st.file_uploader("or a file (csv or excel)", type=["csv", "xlsx", "xls"])
@@ -35,7 +35,8 @@ def run_dialog(sid: str, name: str) -> None:
         except Exception as e:
             st.error(f"run failed: {e}")
             return
-        state.notify(f"ran {run.rows} rows ({run.counts_text}). {len(run.actions)} action(s) wait below.")
+        waiting = f", and {len(run.actions)} action(s) wait for you" if run.actions else ""
+        state.notify(f"ran {run.rows} rows ({run.counts_text}). the results are below{waiting}.")
         st.session_state.wf_tab_next = "outbox"
         st.rerun()
 

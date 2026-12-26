@@ -58,19 +58,32 @@ def _missing(v):
     return isinstance(v, str) and v.strip() == ""
 
 
+def _number(raw):
+    """A plain number, or one with thousands commas (1,234.50). Anything else is refused, never guessed: 7.500,50 is not 7.5."""
+    if isinstance(raw, bool):
+        raise ValueError("boolean given")
+    s = str(raw).strip()
+    if "," in s:
+        whole, _, cents = s.lstrip("+-").partition(".")
+        first, *groups = whole.split(",")
+        if not (1 <= len(first) <= 3 and all(len(g) == 3 for g in groups) and (first + "".join(groups) + cents).isdigit()):
+            raise ValueError("commas can only separate thousands, as in 1,234.50")
+        s = s.replace(",", "")
+    d = Decimal(s)
+    if not d.is_finite() or abs(d.adjusted()) > 30:
+        raise ValueError("not a usable number")
+    return d
+
+
 def _coerce(name, spec, raw):
     t = spec["type"]
     if t == "integer":
-        if isinstance(raw, bool):
-            raise ValueError("boolean given")
-        d = Decimal(str(raw).strip())
+        d = _number(raw)
         if d != d.to_integral_value():
             raise ValueError("not a whole number")
         return int(d)
     if t == "decimal":
-        if isinstance(raw, bool):
-            raise ValueError("boolean given")
-        return Decimal(str(raw).strip().replace(",", ""))
+        return _number(raw)
     if t == "boolean":
         if isinstance(raw, bool):
             return raw

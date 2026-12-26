@@ -8,18 +8,22 @@ deployed workflow, and plans the actions its rulebook asks for:
   writeback  the results written back into the source sheet, next to the data (needs a person to confirm it)
 New Docs and drafts change nothing that already exists; sending and writing back do, so each of those waits in the
 outbox until a person confirms that exact action. Code fills everything; no model runs during a run.
+The decision on every row is kept next to the run, as a table (<run id>.csv).
 """
 from __future__ import annotations
 
+import csv
 import datetime as dt
+import io
 import json
 import re
 import uuid
+from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from ..config import DATA_DIR
+from ..config import DATA_DIR, write_file
 from ..deployment import registry
 from ..rulebook.reports import applies, render_case, render_run
 from . import sheets
@@ -27,6 +31,7 @@ from .google import find_value
 
 RUNS_DIR = DATA_DIR / "runs"
 NEEDS_CONFIRM = {"send", "writeback"}
+_NUMBER = re.compile(r"^[+-]?[\d.,]+$")
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
@@ -102,8 +107,30 @@ def start(workflow_id: str, rows: list[dict], source: str, sheet: dict | None = 
     if sheet:
         run.actions.append(Action(kind="writeback", title=f"write {len(results)} results back into the sheet",
                                   preview=sheets.writeback(sheet, results)))
+    write_file(results_file(run.id), _results_csv(rows, results))
     save(run)
     return run, results
+
+
+def _cell(v) -> str:
+    """As text a spreadsheet will not run as a formula: the rows can come from anybody."""
+    s = "" if v is None else str(v)
+    return "'" + s if s[:1] in "=+-@\t\r" and s and not _NUMBER.match(s) else s
+
+
+def _results_csv(rows: list[dict], results: list[dict]) -> str:
+    columns = list(dict.fromkeys(c for r in rows for c in r))
+    out = io.StringIO()
+    w = csv.writer(out, lineterminator="\n")
+    w.writerow(["row", "result", "reason", *map(_cell, columns)])
+    for k, (row, r) in enumerate(zip(rows, results, strict=True), 1):
+        w.writerow([k, _cell(r["outcome"]), _cell(r["reason"]), *(_cell(row.get(c)) for c in columns)])
+    return out.getvalue()
+
+
+def results_file(run_id: str) -> Path:
+    """The decision on every row of a run. Runs from before this was kept have none."""
+    return RUNS_DIR / f"{run_id}.csv"
 
 
 # ---- storing runs -----------------------------------------------------------------------------------

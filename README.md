@@ -230,7 +230,8 @@ computed values and the message to send. No model runs at request time, and ever
 Google and reports: a workflow that produces reports gets report templates (the interview asks; Claude drafts
 them in the Rulebook tab; the expert saves them; code fills every figure: totals, counts and shares per result,
 sums, tables of the cases with a result and why). On the workflows page, *run* takes a Google Sheet or a file
-through the live version and puts what the rulebook asks for in the **outbox**: reports (new Google Docs, or
+through the live version. The **outbox** then shows the decision and reason for every row (with a CSV download) and what
+the rulebook asks for: reports (new Google Docs, or
 Markdown files without Google), Gmail drafts from the message templates, sending them, and writing the results
 back into the sheet. New Docs and drafts are made on one click; sending and writing back each need a person to
 confirm that exact action, and when Google's server asks for confirmation itself, CLARUM says yes only for an

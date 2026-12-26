@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import registry
@@ -28,6 +29,7 @@ _ONE = re.compile(r"^/workflows/([A-Za-z0-9_-]+)/?$")
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "clarum"
+    timeout = 30  # seconds without a byte: a caller that stops halfway does not keep a thread
 
     def _send(self, code: int, body) -> None:
         data = json.dumps(body, default=str, ensure_ascii=False).encode("utf-8")
@@ -57,16 +59,21 @@ class Handler(BaseHTTPRequestHandler):
         m = _RUN.match(self.path.split("?", 1)[0])
         if not m:
             return self._send(404, {"error": "POST /workflows/<id>/run"})
-        size = int(self.headers.get("Content-Length") or 0)
+        length = (self.headers.get("Content-Length") or "0").strip()
+        if not (length.isascii() and length.isdigit()):
+            return self._send(400, {"error": "invalid Content-Length"})
+        size = int(length)
         if size > MAX_BODY:
             return self._send(413, {"error": "body too large"})
         try:
             body = json.loads(self.rfile.read(size) or b"{}")
-        except json.JSONDecodeError as e:
+        except ValueError as e:  # not json, or not utf-8
             return self._send(400, {"error": f"invalid json: {e}"})
         if not isinstance(body, dict):
             return self._send(400, {"error": "send one record as an object, or {\"records\": [...]}"})
-        many = isinstance(body.get("records"), list)
+        many = "records" in body
+        if many and not isinstance(body["records"], list):
+            return self._send(400, {"error": "records must be a list"})
         records = body["records"] if many else [body]
         if not all(isinstance(r, dict) for r in records):
             return self._send(400, {"error": "each record must be an object"})
@@ -79,8 +86,12 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, {"results": results} if many else results[0])
 
 
+class Server(ThreadingHTTPServer):
+    allow_reuse_address = sys.platform != "win32"  # on Windows it would let two servers share one port
+
+
 def make_server(port: int = DEFAULT_PORT) -> ThreadingHTTPServer:
-    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    return Server(("127.0.0.1", port), Handler)
 
 
 def main() -> None:

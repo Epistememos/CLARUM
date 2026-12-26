@@ -272,3 +272,9 @@ from `PRICES` is costed at the requested model's price.
   chat had the same problem.
 - A file being read at that moment could not be replaced on Windows, so a save could fail: it is tried again now.
 - Not checked: *process so far* on a real call, or with one microphone and the real model.
+- Tested deploying on throwaway copies (deploy, API, file run, stop, in a browser and over HTTP, no model). Found and fixed: an amount of
+  "Infinity" was approved and "7.500,50" read as 7.5; requests failed while the live version switched (67 in one test) and some were missing
+  from the log (6 of 300 at once); starting the API twice left two on one port; broken requests got no answer; code edited after its
+  deploy still ran, and its recorded sha256 was not that of the file.
+- A run on a file showed only totals when the rulebook has no reports or messages: every run now keeps a table of its rows, with a download.
+- Not checked: a run on a real Google Sheet since these changes. "7,500" is read as 7500 and "7.500" as 7.5: a European file needs a look.
