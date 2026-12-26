@@ -177,15 +177,20 @@ def _model(workflow_id: str, version: int) -> Workflow:
     return Workflow.model_validate_json(_read(_dir(workflow_id) / f"v{version}" / "model.json"))
 
 
+def source(workflow_id: str, version: int) -> str:
+    """The frozen code of one version, refused if it is not the code that passed the checks."""
+    src = _read(_dir(workflow_id) / f"v{version}" / "workflow.py")
+    if hashlib.sha256(src.encode("utf-8")).hexdigest() != manifest(workflow_id, version)["sha256"]:
+        raise DeployError([f"the code of version {version} was changed after it was deployed: deploy it again"])
+    return src
+
+
 def load_version(workflow_id: str, version: int) -> tuple:
     """(module, rulebook) of one deployed version. Code that is not the code that passed the checks never runs."""
     sha = manifest(workflow_id, version)["sha256"]
     key = (workflow_id, version, sha)  # deployed again under the same number: loaded again
     if key not in _CACHE:
-        src = _read(_dir(workflow_id) / f"v{version}" / "workflow.py")
-        if hashlib.sha256(src.encode("utf-8")).hexdigest() != sha:
-            raise DeployError([f"the code of version {version} was changed after it was deployed: deploy it again"])
-        _CACHE[key] = (compiler.load(src, f"deployed_{workflow_id}_v{version}"), _model(workflow_id, version))
+        _CACHE[key] = (compiler.load(source(workflow_id, version), f"deployed_{workflow_id}_v{version}"), _model(workflow_id, version))
     return _CACHE[key]
 
 

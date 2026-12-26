@@ -278,3 +278,6 @@ from `PRICES` is costed at the requested model's price.
   deploy still ran, and its recorded sha256 was not that of the file.
 - A run on a file showed only totals when the rulebook has no reports or messages: every run now keeps a table of its rows, with a download.
 - Not checked: a run on a real Google Sheet since these changes. "7,500" is read as 7500 and "7.500" as 7.5: a European file needs a look.
+- Palantir AIP: a deployed version can be downloaded as a Foundry Python function (`deployment/aip.py`): the frozen code unchanged plus one
+  typed function, which returns JSON text because the documentation does not say that a structured result is accepted. Tested with a
+  stand-in for Foundry's `functions.api`, not in Foundry. Message templates and reports are not part of it.

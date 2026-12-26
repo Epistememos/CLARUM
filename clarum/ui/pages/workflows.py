@@ -12,7 +12,7 @@ from ...interview import Session
 from .. import state
 from ..widgets import markup, notice
 from . import connections, outbox as outbox_view
-from .dialogs import api_dialog, delete_dialog, run_dialog
+from .dialogs import aip_dialog, api_dialog, delete_dialog, run_dialog
 
 
 def render(sessions: list[dict]) -> None:
@@ -100,6 +100,8 @@ def _menu(p: lifecycle.Progress, sid: str, title: str) -> None:
             run_dialog(sid, title)
         if st.button("use the api", key=f"api_{sid}", width="stretch"):
             api_dialog(sid)
+        if st.button("use in palantir aip", key=f"aip_{sid}", width="stretch"):
+            aip_dialog(sid)
     for v in reversed(p.versions):
         if v != p.live and st.button(f"make v{v} live", key=f"back_{sid}_{v}", width="stretch"):
             registry.set_live(sid, v)

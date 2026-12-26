@@ -170,6 +170,7 @@ clarum/
     meaning.py      whether two questions ask the same
   deployment/       checks.py: what a version must pass     registry.py: frozen versions, going back, request log
                     serve.py: the local HTTP API (standard library only)     api.py: starting and stopping it
+                    aip.py: a frozen version as a function for Palantir AIP
   ontology/         store.py: the shared assets, validated by code     mapping.py: the model's proposal     graph.py
   export/           obsidian.py, pdf.py, bundle.py (everything in one zip)
   actions/          outbox.py: runs, and what needs a person to confirm     google.py: sign-in, MCP calls     sheets.py
@@ -226,6 +227,11 @@ approved regression test passes. Earlier versions are kept, so going back is one
 `python -m clarum.deployment.serve` on port 8600, listening on this computer only: `GET /workflows` lists what is live,
 `POST /workflows/<id>/run` takes one record (or `{"records": [...]}`) and returns the outcome, the reason, the
 computed values and the message to send. No model runs at request time, and every request is logged.
+
+Palantir AIP: *use in palantir aip*, in the menu of a live workflow, downloads the deployed version as one Python file for a
+Foundry *Python functions* repository. Once you publish it there, AIP agents and AIP Logic can call it as a tool: the
+agent collects the facts, the rulebook decides. CLARUM does not connect to Foundry itself. Built from Palantir's
+documentation, not yet tried in a real Foundry account.
 
 Google and reports: a workflow that produces reports gets report templates (the interview asks; Claude drafts
 them in the Rulebook tab; the expert saves them; code fills every figure: totals, counts and shares per result,

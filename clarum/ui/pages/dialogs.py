@@ -1,4 +1,4 @@
-"""The windows opened from a workflow's card: run it, call it from another program, delete it."""
+"""The windows opened from a workflow's card: run it, call it from another program or from Palantir AIP, delete it."""
 from __future__ import annotations
 
 import html
@@ -9,7 +9,7 @@ import streamlit as st
 
 from ... import lifecycle, storage
 from ...actions import google, outbox, sheets
-from ...deployment import api, registry
+from ...deployment import aip, api, registry
 from .. import state
 from ..widgets import markup, read_table, table
 
@@ -65,6 +65,26 @@ def api_dialog(sid: str) -> None:
     recent = registry.runs(sid, last=8)
     if recent:
         table(pd.DataFrame([{**r, "at": r["at"].replace("T", " ")} for r in reversed(recent)]))
+
+
+@st.dialog("use in palantir aip", width="large")
+def aip_dialog(sid: str) -> None:
+    version = registry.live_version(sid)
+    try:
+        _, wf = registry.load_version(sid, version)
+        data = aip.package(sid, version)
+    except registry.DeployError as e:
+        st.error(str(e))
+        return
+    st.markdown(f"v{version} as a function an aip agent can call: the agent collects the facts, the rulebook decides. "
+                "nothing is sent from here, you add the file to foundry yourself.")
+    st.markdown("1. in foundry: new, repository, python functions\n"
+                f"2. add `{aip.function_name(wf)}.py` from the download, and try it in live preview\n"
+                "3. commit, then tag and release\n"
+                "4. in aip chatbot studio or aip logic, add it as a function tool with this description:")
+    st.code(aip.description(wf), language=None, wrap_lines=True)
+    st.download_button("download for aip", data, f"aip_{aip.function_name(wf)}_v{version}.zip", "application/zip",
+                       type="primary", width="stretch", on_click="ignore")
 
 
 @st.dialog("delete workflow")
