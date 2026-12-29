@@ -37,6 +37,7 @@ def write_pdf(wf: Workflow, path: Path) -> Path:
     pdf.setup_fonts()
     pdf.set_auto_page_break(True, margin=15)
     pdf.add_page()
+    # three helpers, then the document from top to bottom
     F = pdf.font_name
 
     def h(text, size=14):

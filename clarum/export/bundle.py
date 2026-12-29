@@ -41,6 +41,7 @@ def export_all(s: Session) -> dict[str, Path]:
     zpath = out / f"clarum_{name}_v{wf.version}.zip"
     with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
         for key, f in files.items():
+            # the vaults are folders
             if key in ("vault", "ontology_vault"):
                 for p in f.rglob("*"):
                     if p.is_file():

@@ -131,6 +131,7 @@ def _slug(text: str) -> str:
 
 def merge(o: Ontology, session_id: str, workflow_name: str, elements: dict[str, str], proposal: dict) -> list[str]:
     """Validate a mapping proposal and merge it into the ontology. Returns notes about what was refused."""
+    # first pass: the assets themselves
     notes: list[str] = []
     for raw in proposal.get("entities", []):
         eid = _slug(raw.get("id", ""))
@@ -183,6 +184,7 @@ def merge(o: Ontology, session_id: str, workflow_name: str, elements: dict[str, 
     # a rulebook's mapping is replaced as a whole: re-mapping never leaves stale links
     o.links = [l for l in o.links if l.session_id != session_id] + new_links
 
+    # the same relation from several rulebooks is kept once, with all of them
     for raw in proposal.get("relations", []):
         src, tgt, typ = _slug(raw.get("source", "")), _slug(raw.get("target", "")), _slug(raw.get("type", "")) or "related_to"
         if src not in o.entities or tgt not in o.entities or src == tgt:

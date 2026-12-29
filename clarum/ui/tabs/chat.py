@@ -38,6 +38,7 @@ def render(s: Session) -> None:
                         if st.button(f"{k + 1}. {opt}", key=f"opt_{s.turn}_{k}", width="stretch"):
                             state.act(handle_expert_message, opt, said=opt)
             people.pass_on(s)
+        # the step buttons wait until the open question is answered
         if s.phase == "best_practices" and q is None:
             if st.button("look for best practices i did not mention", type="primary", width="stretch"):
                 state.act(start_best_practices, spinner="searching...")

@@ -11,6 +11,7 @@ from .traces import trace_changes, trace_checks
 
 def interviewer_turn(s: Session, expert_text: str, note: str = "") -> None:
     system = prompts.interviewer_system(s.settings.user_mode, s.settings.domain)
+    # only these may be confirmed by this answer
     targets = set(s.question.targets) if s.question else set()
     n0, v0 = len(s.changelog), s.workflow.version
     out = ask(s, "thinking", purpose="interview", system=system, user=interviewer_message(s, expert_text, note), schema=prompts.TURN_SCHEMA)
@@ -30,6 +31,7 @@ def interviewer_turn(s: Session, expert_text: str, note: str = "") -> None:
             out["question"], out["phase_signal"] = out2["question"], out2.get("phase_signal", "continue")
     s.last_errors = errors
 
+    # both attempts together, as one step in the chat
     trace_changes(s, n0, v0)
     refresh_analysis(s)
     trace_checks(s)

@@ -37,6 +37,7 @@ def dialogue(s: Session, n: int = 12) -> str:
 
 
 def interviewer_message(s: Session, expert_text: str, note: str = "") -> str:
+    # enough to act on; the request grows with every one
     issues = blocking_issues(s)[:10]
     warn = [i for i in s.issues if i["severity"] == "warning"][:5]
 

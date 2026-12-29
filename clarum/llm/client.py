@@ -134,6 +134,7 @@ class LLM:
             kwargs["betas"] = ["server-side-fallback-2026-07-01"]
             kwargs["fallbacks"] = "default"
 
+        # everything sent so far; a paused answer is added to it
         messages: list = [{"role": "user", "content": user}]
         started = time.time()
         text_parts: list[str] = []
@@ -153,6 +154,7 @@ class LLM:
             except anthropic.APIConnectionError as e:
                 raise LLMError("Network error while calling the API.") from e
 
+            # a fallback model may have answered, at its own price
             served_by = getattr(resp, "model", model) or model
             cost, searches = _cost(served_by if served_by in PRICES else model, resp.usage)
             u = resp.usage
@@ -161,6 +163,7 @@ class LLM:
                 cache_write=u.cache_creation_input_tokens or 0, cache_read=u.cache_read_input_tokens or 0,
                 searches=searches, cost=round(cost, 5), seconds=round(time.time() - started, 1),
             ))
+            # checked after the bill: a failed answer costs too
             if resp.stop_reason == "refusal":
                 raise LLMError("The model declined this request.")
             if resp.stop_reason == "max_tokens":
@@ -173,6 +176,7 @@ class LLM:
             break
 
         self.last_thinking = "\n".join(thinking_parts).strip()
+        # with a schema the last block is the JSON; before it there may be remarks between searches
         text = "".join(text_parts) if schema is None else (text_parts[-1] if text_parts else "")
         try:
             return extract_json(text)

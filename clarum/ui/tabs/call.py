@@ -74,6 +74,7 @@ def _setup(s: Session) -> None:
     name = b.text_input("their name", key="call_name") if who == SOMEONE else people[who]
     language = c.selectbox("language", list(LANGUAGES), format_func=LANGUAGES.get, key="call_language")
     mic = a.selectbox("your microphone" if mode == "online" else "microphone", mics, format_func=lambda d: d.name, key="call_mic")
+    # online, each voice has its own source; otherwise one microphone hears both
     sources = {"you": mic} if mode == "online" else {"room": mic}
     if mode == "online" and speakers:
         sources["expert"] = b.selectbox("where you hear the expert", speakers, format_func=lambda d: d.name, key="call_speaker")
@@ -104,6 +105,7 @@ def _start(s: Session, call: board.Call, sources: dict) -> None:
         st.rerun()
     settings = s.settings.model_copy(update={"budget_usd": max(0.0, s.settings.budget_usd - s.ledger.total)})
     names = [call.expert, *(e.id.replace("_", " ") for e in [*s.workflow.inputs, *s.workflow.outcomes])]
+    # words whisper should expect, so it spells them right
     hint = f"A call about {storage.display_title(s)}. " + ", ".join(names)[:300] + "."
     try:
         live.start(live.LiveCall(call, settings, sources, about=coach.background(s), hint=hint, process=lifecycle.process_call))
@@ -123,6 +125,7 @@ def _board() -> None:
         st.rerun(scope="app")
     for problem in list(now.problems.values()):
         notice(problem)
+    # the threads keep writing: take one consistent picture
     with now.lock:
         call = now.call
         names = {"you": "you", "expert": call.expert, "room": "room"}

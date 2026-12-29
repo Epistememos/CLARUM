@@ -81,6 +81,7 @@ def start(workflow_id: str, rows: list[dict], source: str, sheet: dict | None = 
     if version is None:
         raise registry.DeployError([f"workflow {workflow_id} is not deployed: deploy it first"])
     _, wf = registry.load_version(workflow_id, version)
+    # one version for every row, even if another goes live meanwhile
     results = [registry.run(workflow_id, r, version) for r in rows]
     counts: dict[str, int] = {}
     for r in results:
@@ -98,6 +99,7 @@ def start(workflow_id: str, rows: list[dict], source: str, sheet: dict | None = 
                     title, body = render_case(t, wf, r, version)
                     run.actions.append(Action(kind="report", title=f"report, row {k + 1}: {title or t.id}",
                                               preview={"title": title or f"{t.id} row {k + 1}", "body": body, "audience": t.audience}))
+    # a send always comes with the draft it waits for
     for k, r in enumerate(results):
         m = r.get("message")
         if m:
@@ -198,6 +200,7 @@ def _carry_out(run: Run, a: Action, tools, confirmed: bool) -> str:
         if tools is None:
             raise RuntimeError("connect Google first: drafts are made in Gmail")
         to = p.get("to", "")
+        # a role ("the manager") is not an address: say who it is for in the text
         body = p["body"] if _EMAIL.match(to) or not to else f"For: {to}\n\n{p['body']}"
         out = tools.call_with("gmail", ("create_draft",), {"to": to if _EMAIL.match(to) else None,
                                                           "subject": p["subject"], "body": body})

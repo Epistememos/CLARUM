@@ -67,6 +67,7 @@ def _apply(s: Session, ch: dict, check: Check) -> bool:
             check.rules(new, old, wf)
         check.element(new, old)
 
+    # before the name lock: a held change leaves nothing behind
     if check.authority.asks_others and (theirs := of_others(s, old, new)):
         _hold(s, ch, old, new, theirs)
         return False

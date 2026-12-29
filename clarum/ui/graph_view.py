@@ -31,6 +31,7 @@ def _details(sel: str, s: Session, o: Ontology, titles: dict[str, str], openable
         ent = o.entities.get(eid)
         if not ent:
             return
+        # a category is used through its kinds, an asset directly
         cat = o.is_category(eid)
         books = o.rulebooks_under(eid) if cat else o.rulebooks_for(eid)
         lines = [ent.description]
@@ -53,6 +54,7 @@ def _details(sel: str, s: Session, o: Ontology, titles: dict[str, str], openable
         if sid in openable and st.button("open this rulebook", type="primary", key=f"open_{sid}"):
             state.go_to_session(sid)
     else:
+        # an element of this rulebook; results carry a prefix in the graph
         found = s.workflow.find(sel.removeprefix("outcome_")) or s.workflow.find(sel)
         if not found:
             return

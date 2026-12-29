@@ -97,7 +97,7 @@ class LiveCall:
                 return
             until = self.call.cut()
             self.call.marks.append(until)
-            part = self.call.model_copy(deep=True)
+            part = self.call.model_copy(deep=True)  # the call goes on while this copy is built
             part.lines = part.lines[:until]
             self.processing = True
             self._part = threading.Thread(target=self._process_part, args=(part, until), daemon=True)
@@ -240,6 +240,7 @@ class LiveCall:
             self.problems["questions"] = f"the cards stopped updating, the transcript goes on: {e}"
 
     def _finish(self, captures, writer, board) -> None:
+        # in this order: no sound is lost, then no line, then no card
         for t in captures:
             t.join()
         self._pieces.put(None)
