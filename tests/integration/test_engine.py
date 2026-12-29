@@ -168,7 +168,7 @@ def test_full_flow_with_fake_llm(monkeypatch):
 
     s = interview.Session()
     interview.handle_expert_message(s, "We check expense reports. Each row has amount, has_receipt, category, expense_date "
-                                    "and submission_date. We need receipts above 50 EUR. Results: approve, reject or flag.")
+                                    "and submission_date. We need receipts above 50 EUR. More than 30 days late is rejected, entertainment from 200 EUR is flagged. Results: approve, reject or flag.")
     assert s.phase == "best_practices", [i["message"] for i in s.issues]
     assert all(r.certainty == "stated" for d in s.workflow.decisions for r in d.rules)
 

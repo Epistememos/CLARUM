@@ -109,6 +109,10 @@ def to_python(expr: str) -> str:
     return ast.unparse(tree)
 
 
+def numbers(expr: str) -> set[float]:
+    return {float(n.value) for n in ast.walk(parse(expr)) if isinstance(n, ast.Constant) and type(n.value) in (int, float)}
+
+
 def thresholds(expr: str) -> list[tuple[str | None, object]]:
     """(name, constant) pairs from comparisons, used to generate boundary samples.
 

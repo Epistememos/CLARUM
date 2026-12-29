@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from ..rulebook.ir import Disagreement
 from .changes import apply_changes
+from .guardrails import AGREED
 from .session import Expert, Session, refresh_analysis
 
 _TRACE = {"certainty", "source", "derived_from", "id"}  # not what a rule says, only where it comes from
@@ -80,7 +81,7 @@ def settle(s: Session, disagreement_id: str, accept: bool) -> None:
     now = next((e for e in s.workflow.collection(d.kind) if e.id == d.element), None)
     if now is None or now.model_dump() != d.before:
         return _close(s, d, f"{what} changed since {other} asked, so nothing was applied. {other} can say it again.")
-    _, errors = apply_changes(s, [d.change], {d.element, *d.contested}, by="expert", mode="settle")
+    _, errors = apply_changes(s, [d.change], {d.element, *d.contested}, AGREED)
     _close(s, d, f"{other}'s change to {what} could not be applied: {'; '.join(errors)}" if errors else
            f"{who} accepted {other}'s change to {what}. Send any message and I will check that the rest of the rulebook agrees with it.")
 

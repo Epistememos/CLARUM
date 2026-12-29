@@ -7,9 +7,10 @@ import re
 from ..llm import prompts
 from ..rulebook import messages, reports
 from ..rulebook.ir import MessageTemplate, ReportTemplate
-from .changes import apply_changes
+from .changes import apply_changes, log_change
 from .context import ask, dialogue, model_json
-from .session import ChangeLog, Session, refresh_analysis
+from .guardrails import EXPERT_EDIT
+from .session import Session, refresh_analysis
 
 
 def draft_messages(s: Session) -> None:
@@ -41,7 +42,7 @@ def save_message(s: Session, outcome_id: str, to: str, subject: str, body: str) 
     data = {**o.model_dump(exclude={"id"}), "message": msg.model_dump() if msg else None}
     change = {"op": "upsert", "kind": "outcome", "id": outcome_id, "data_json": json.dumps(data),
               "reason": "message saved by the expert" if msg else "message removed by the expert"}
-    _, errors = apply_changes(s, [change], {outcome_id}, by="expert", mode="expert_edit")
+    _, errors = apply_changes(s, [change], {outcome_id}, EXPERT_EDIT)
     if not errors:
         s.message_drafts.pop(outcome_id, None)
         refresh_analysis(s)
@@ -85,9 +86,8 @@ def save_report(s: Session, report_id: str, title: str, scope: str, outcomes: li
     if old is None and new is None:
         return []
     wf.reports = [r for r in wf.reports if r.id != rid] + ([new] if new else [])
-    s.changelog.append(ChangeLog(turn=s.turn, version=wf.version + 1, op="upsert" if new else "delete", kind="report", id=rid,
-                                 reason="report saved by the expert" if new else "report removed by the expert", by="expert", who=s.speaker,
-                                 before=old.model_dump() if old else None, after=new.model_dump() if new else None))
+    log_change(s, "upsert" if new else "delete", "report", rid, "report saved by the expert" if new else "report removed by the expert",
+               "expert", old, new)
     wf.version += 1
     s.report_drafts.pop(rid, None)
     refresh_analysis(s)

@@ -9,6 +9,7 @@ from ..llm import prompts
 from ..rulebook.ir import Rejection
 from .changes import apply_changes
 from .context import ask, model_json
+from .guardrails import SUGGESTION
 from .interviewer import interviewer_turn
 from .phases import move
 from .session import Question, Session, Suggestion, blocking_issues, refresh_analysis
@@ -66,7 +67,7 @@ def _accept(s: Session, sg: Suggestion) -> None:
         except (json.JSONDecodeError, AttributeError):
             pass
     n0, v0 = len(s.changelog), s.workflow.version
-    _, errors = apply_changes(s, sg.changes, {c.get("id", "") for c in sg.changes}, by="expert", mode="accept_suggestion")
+    _, errors = apply_changes(s, sg.changes, {c.get("id", "") for c in sg.changes}, SUGGESTION)
     sg.status = "accepted"
     trace_changes(s, n0, v0)
     refresh_analysis(s)
