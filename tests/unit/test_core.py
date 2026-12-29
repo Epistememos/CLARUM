@@ -2,7 +2,7 @@ import pytest
 
 from clarum.rulebook import analysis, compiler
 from clarum.rulebook import expr as X
-from clarum.rulebook.ir import Rule, Source
+from clarum.rulebook.ir import InputField, Rule, Source
 
 from fixtures.sample_workflow import expense_workflow
 
@@ -10,6 +10,8 @@ from fixtures.sample_workflow import expense_workflow
 def test_expr_whitelist():
     assert X.names("amount > 50 and not has_receipt") == {"amount", "has_receipt"}
     assert X.to_python("amount > 50.5") == "V('amount') > Decimal('50.5')"
+    assert X.to_python("kind == 'a'") == "_v(V('kind')) == 'a'"
+    assert X.to_python("kind == None") == "V('kind') == None"
     for bad in ["__import__('os')", "amount.real", "x[0]", "open('f')", "lambda: 1", "x is 3"]:
         with pytest.raises(X.ExprError):
             X.parse(bad)
@@ -140,3 +142,15 @@ def test_competing_rules_are_asked_one_question_per_rule():
     assert len(grouped) == 1 and set(grouped[0].element_ids[1:-1]) == {"flag_entertainment", "approve_rest"}
     fd.precedence = ["reject_no_receipt>*", "reject_late>*", "flag_entertainment>approve_rest"]
     assert not [i for i in analysis.analyze(wf)[0] if i.code == "precedence"]
+
+
+@pytest.mark.parametrize("rule", ["note == 'x'", "note != 'x'", "note in ['x']", "note not in ['x']", "contains(note, 'x')", "note > 'x'"])
+def test_a_missing_value_escalates_in_every_comparison_unless_the_rule_asks_for_it(rule):
+    wf = expense_workflow()
+    wf.inputs.append(InputField(id="note", type="string", required=False))
+    record = {"amount": "20", "has_receipt": "yes", "category": "meals", "expense_date": "2025-03-01", "submission_date": "2025-03-05"}
+    first = wf.decisions[1].rules
+    first.insert(0, Rule(id="noted", when=[rule], output="flag"))
+    assert compiler.load(compiler.compile_workflow(wf)).run(record)["status"] == "missing_data"
+    first[0].when = ["not is_missing(note)", rule]
+    assert compiler.load(compiler.compile_workflow(wf)).run(record)["outcome"] == "approve"

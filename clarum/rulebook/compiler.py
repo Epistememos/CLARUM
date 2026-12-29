@@ -37,7 +37,7 @@ def _f_lower(s):
 def _f_upper(s):
     return s.upper()
 def _f_contains(s, sub):
-    return str(sub).lower() in str(s).lower()
+    return str(_v(sub)).lower() in str(_v(s)).lower()
 def _f_is_missing(x):
     return x is None or (isinstance(x, str) and x.strip() == "")
 def _f_year(d):
@@ -149,6 +149,13 @@ class _Ctx:
             self.stack.pop()
         self.cache[name] = value
         return value
+
+
+def _v(x):
+    """A value about to be compared: a missing one is never silently unequal."""
+    if x is None:
+        raise TypeError("a value needed here is missing")
+    return x
 
 
 def _b(x):

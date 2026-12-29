@@ -88,6 +88,17 @@ class _ToPython(ast.NodeTransformer):
         node.values = [_wrap_b(self.visit(v)) for v in node.values]
         return node
 
+    def visit_Compare(self, node: ast.Compare):
+        """== and in accept a missing value and answer "no"; < and > refuse it. All of them must refuse, unless None is asked for."""
+        sides = [node.left, *node.comparators]
+        asks_none = any(isinstance(x, ast.Constant) and x.value is None for x in sides)
+        same = any(isinstance(op, (ast.Eq, ast.NotEq, ast.In, ast.NotIn)) for op in node.ops)
+        fixed = (ast.Constant, ast.List, ast.Tuple)
+        node.left, *node.comparators = [
+            ast.Call(func=ast.Name(id="_v", ctx=ast.Load()), args=[self.visit(x)], keywords=[])
+            if same and not asks_none and not isinstance(x, fixed) else self.visit(x) for x in sides]
+        return node
+
     def visit_IfExp(self, node: ast.IfExp):
         node.test = _wrap_b(self.visit(node.test))
         node.body, node.orelse = self.visit(node.body), self.visit(node.orelse)
