@@ -20,6 +20,7 @@ import json
 import re
 from typing import Any
 
+from .. import files
 from ..config import DATA_DIR
 
 SERVERS = {
@@ -69,7 +70,7 @@ def _credentials():
     creds = Credentials.from_authorized_user_file(str(TOKEN_FILE), SCOPES)
     if not creds.valid and creds.expired and creds.refresh_token:
         creds.refresh(Request())
-        TOKEN_FILE.write_text(creds.to_json(), encoding="utf-8")
+        files.write(TOKEN_FILE, creds.to_json())
     return creds if creds.valid else None
 
 
@@ -88,8 +89,7 @@ def sign_in() -> None:
         raise ToolError(f"save your OAuth client file as {CLIENT_FILE} first")
     flow = InstalledAppFlow.from_client_secrets_file(str(CLIENT_FILE), SCOPES)
     creds = flow.run_local_server(port=0, access_type="offline", prompt="consent", open_browser=True)
-    GOOGLE_DIR.mkdir(parents=True, exist_ok=True)
-    TOKEN_FILE.write_text(creds.to_json(), encoding="utf-8")
+    files.write(TOKEN_FILE, creds.to_json())
 
 
 def sign_out() -> None:

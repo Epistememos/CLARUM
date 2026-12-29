@@ -148,6 +148,7 @@ flowchart TB
 app.py              the entry point: page setup, sidebar, current page
 clarum/
   config.py         settings, model prices, data folders
+  files.py          how everything in data/ is read and written: whole files at once, waiting out Windows' locks
   storage.py        saved sessions (JSON), one save never erases another, usage totals
   users.py          accounts on this computer: name, area, optional password
   lifecycle.py      where a workflow stands on its way to live, its next step; deploy, reopen, delete

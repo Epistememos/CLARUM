@@ -23,7 +23,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from ..config import DATA_DIR, write_file
+from .. import files
+from ..config import DATA_DIR
 from ..deployment import registry
 from ..rulebook.reports import applies, render_case, render_run
 from . import sheets
@@ -107,7 +108,7 @@ def start(workflow_id: str, rows: list[dict], source: str, sheet: dict | None = 
     if sheet:
         run.actions.append(Action(kind="writeback", title=f"write {len(results)} results back into the sheet",
                                   preview=sheets.writeback(sheet, results)))
-    write_file(results_file(run.id), _results_csv(rows, results))
+    files.write(results_file(run.id), _results_csv(rows, results))
     save(run)
     return run, results
 
@@ -136,19 +137,17 @@ def results_file(run_id: str) -> Path:
 # ---- storing runs -----------------------------------------------------------------------------------
 
 def save(run: Run) -> None:
-    RUNS_DIR.mkdir(parents=True, exist_ok=True)
-    (RUNS_DIR / f"{run.id}.json").write_text(run.model_dump_json(indent=1), encoding="utf-8")
+    files.save(RUNS_DIR / f"{run.id}.json", run)
 
 
 def load(run_id: str) -> Run:
-    return Run.model_validate_json((RUNS_DIR / f"{run_id}.json").read_text(encoding="utf-8"))
+    return files.load(Run, RUNS_DIR / f"{run_id}.json")
 
 
 def recent(limit: int = 12) -> list[Run]:
     if not RUNS_DIR.exists():
         return []
-    files = sorted(RUNS_DIR.glob("*.json"), reverse=True)[:limit]
-    return [Run.model_validate_json(p.read_text(encoding="utf-8")) for p in files]
+    return [files.load(Run, p) for p in sorted(RUNS_DIR.glob("*.json"), reverse=True)[:limit]]
 
 
 def pending(runs: list[Run]) -> list[tuple[Run, Action]]:
@@ -187,10 +186,8 @@ def _carry_out(run: Run, a: Action, tools, confirmed: bool) -> str:
     p = a.preview
     if a.kind == "report":
         if tools is None:  # no Google: a Markdown file here
-            folder = RUNS_DIR / run.id
-            folder.mkdir(parents=True, exist_ok=True)
-            path = folder / (re.sub(r"[^a-z0-9]+", "_", p["title"].lower()).strip("_")[:60] + ".md")
-            path.write_text(f"# {p['title']}\n\n{p['body']}\n", encoding="utf-8")
+            path = RUNS_DIR / run.id / (re.sub(r"[^a-z0-9]+", "_", p["title"].lower()).strip("_")[:60] + ".md")
+            files.write(path, f"# {p['title']}\n\n{p['body']}\n")
             return str(path)
         # Google's Docs server only reads and edits; a new Doc is a Drive file whose Markdown Drive converts
         out = tools.call_with("drive", ("create_file",), {"title": p["title"], "text_content": f"# {p['title']}\n\n{p['body']}",

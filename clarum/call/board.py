@@ -9,7 +9,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from ..config import CALLS_DIR, write_file
+from .. import files
+from ..config import CALLS_DIR
 from ..interview.guard import mask_pii
 from ..llm.client import Ledger
 from .meaning import MAYBE, MAYBE_URGENT, SAME, closeness, words
@@ -250,7 +251,7 @@ _LOCK = threading.Lock()
 
 def save(call: Call) -> None:
     with _LOCK:
-        write_file(CALLS_DIR / f"{call.id}.json", call.model_dump_json(indent=1))
+        files.save(CALLS_DIR / f"{call.id}.json", call)
 
 
 def of_session(session_id: str) -> list[Call]:
@@ -258,7 +259,7 @@ def of_session(session_id: str) -> list[Call]:
     out = []
     for p in CALLS_DIR.glob("*.json"):
         try:
-            text = p.read_text(encoding="utf-8")
+            text = files.read(p)
             if session_id in text:
                 out.append(Call.model_validate_json(text))
         except (OSError, ValueError):

@@ -22,7 +22,8 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-from ..config import DATA_DIR, write_file
+from .. import files
+from ..config import DATA_DIR
 from ..rulebook import compiler, messages
 from ..rulebook.ir import Workflow
 from .checks import run_checks
@@ -44,16 +45,6 @@ def now() -> str:
     return dt.datetime.now().isoformat(timespec="seconds")
 
 
-def _read(path: Path) -> str:
-    """Windows can refuse a read at the moment the file is replaced."""
-    for _ in range(20):
-        try:
-            return path.read_text(encoding="utf-8")
-        except PermissionError:
-            time.sleep(0.01)
-    return path.read_text(encoding="utf-8")
-
-
 # ---- deploying, going back, stopping ------------------------------------------------------------
 
 def deploy(workflow_id: str, wf: Workflow, by: str = "expert") -> dict:
@@ -64,12 +55,12 @@ def deploy(workflow_id: str, wf: Workflow, by: str = "expert") -> dict:
     source = compiler.compile_workflow(wf)
     vdir = _dir(workflow_id) / f"v{wf.version}"
     vdir.mkdir(parents=True, exist_ok=True)
-    write_file(vdir / "workflow.py", source)
-    write_file(vdir / "model.json", wf.model_dump_json(indent=1))
+    files.write(vdir / "workflow.py", source)
+    files.write(vdir / "model.json", wf.model_dump_json(indent=1))
     manifest = {"workflow_id": workflow_id, "name": wf.meta.name, "version": wf.version, "deployed": now(), "by": by,
                 "rules": sum(len(d.rules) for d in wf.decisions), "tests_passed": len(wf.tests),
                 "sha256": hashlib.sha256(source.encode("utf-8")).hexdigest()}
-    write_file(vdir / "manifest.json", json.dumps(manifest, indent=1))
+    files.write(vdir / "manifest.json", json.dumps(manifest, indent=1))
     set_live(workflow_id, wf.version)
     return manifest
 
@@ -82,7 +73,7 @@ def set_live(workflow_id: str, version: int | None) -> None:
         return
     if not (_dir(workflow_id) / f"v{version}" / "workflow.py").exists():
         raise DeployError([f"version {version} was never deployed"])
-    write_file(live, json.dumps({"version": version, "since": now()}))
+    files.write(live, json.dumps({"version": version, "since": now()}))
 
 
 def remove(workflow_id: str) -> None:
@@ -95,7 +86,7 @@ def remove(workflow_id: str) -> None:
 def live_version(workflow_id: str) -> int | None:
     p = _dir(workflow_id) / "live.json"
     try:
-        return json.loads(_read(p))["version"]
+        return json.loads(files.read(p))["version"]
     except FileNotFoundError:
         return None
 
@@ -108,14 +99,14 @@ def versions(workflow_id: str) -> list[int]:
 
 
 def manifest(workflow_id: str, version: int) -> dict:
-    return json.loads(_read(_dir(workflow_id) / f"v{version}" / "manifest.json"))
+    return json.loads(files.read(_dir(workflow_id) / f"v{version}" / "manifest.json"))
 
 
 def runs(workflow_id: str, last: int | None = None) -> list[dict]:
     p = _dir(workflow_id) / "runs.jsonl"
     if not p.exists():
         return []
-    lines = p.read_text(encoding="utf-8").splitlines()
+    lines = files.read(p).splitlines()
     return [json.loads(x) for x in (lines[-last:] if last else lines) if x.strip()]
 
 
@@ -174,12 +165,12 @@ def _alone(path: Path):
 
 
 def _model(workflow_id: str, version: int) -> Workflow:
-    return Workflow.model_validate_json(_read(_dir(workflow_id) / f"v{version}" / "model.json"))
+    return Workflow.model_validate_json(files.read(_dir(workflow_id) / f"v{version}" / "model.json"))
 
 
 def source(workflow_id: str, version: int) -> str:
     """The frozen code of one version, refused if it is not the code that passed the checks."""
-    src = _read(_dir(workflow_id) / f"v{version}" / "workflow.py")
+    src = files.read(_dir(workflow_id) / f"v{version}" / "workflow.py")
     if hashlib.sha256(src.encode("utf-8")).hexdigest() != manifest(workflow_id, version)["sha256"]:
         raise DeployError([f"the code of version {version} was changed after it was deployed: deploy it again"])
     return src

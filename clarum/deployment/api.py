@@ -10,7 +10,8 @@ import time
 import urllib.request
 from pathlib import Path
 
-from ..config import ROOT, write_file
+from .. import files
+from ..config import ROOT
 from . import registry
 
 DEFAULT_PORT = 8600
@@ -28,7 +29,7 @@ def status() -> dict | None:
     """{pid, port} when the API answers, otherwise None."""
     if not _api_file().exists():
         return None
-    info = json.loads(_api_file().read_text(encoding="utf-8"))
+    info = json.loads(files.read(_api_file()))
     try:
         with urllib.request.urlopen(url(info["port"]) + "/health", timeout=0.4) as r:
             return info if r.status == 200 else None
@@ -49,7 +50,7 @@ def start(port: int = DEFAULT_PORT) -> dict:
                          stdout=log, stderr=log, stdin=subprocess.DEVNULL, creationflags=flags,
                          start_new_session=sys.platform != "win32")
     info = {"pid": p.pid, "port": port, "since": registry.now()}
-    write_file(_api_file(), json.dumps(info))
+    files.write(_api_file(), json.dumps(info))
     for _ in range(25):  # wait until it answers, up to 5 seconds
         time.sleep(0.2)
         if p.poll() is not None:  # the port is taken: whoever answers there is not ours

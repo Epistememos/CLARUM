@@ -12,6 +12,7 @@ import threading
 
 from pydantic import BaseModel, Field
 
+from . import files
 from .config import DATA_DIR
 
 USERS_FILE = DATA_DIR / "users.json"
@@ -33,14 +34,11 @@ class _Users(BaseModel):
 def everyone() -> list[User]:
     if not USERS_FILE.exists():
         return []
-    return _Users.model_validate_json(USERS_FILE.read_text(encoding="utf-8")).users
+    return files.load(_Users, USERS_FILE).users
 
 
 def _save(users: list[User]) -> None:
-    USERS_FILE.parent.mkdir(parents=True, exist_ok=True)
-    tmp = USERS_FILE.with_suffix(".json.tmp")
-    tmp.write_text(_Users(users=users).model_dump_json(indent=1), encoding="utf-8")
-    tmp.replace(USERS_FILE)
+    files.save(USERS_FILE, _Users(users=users))
 
 
 def find(user_id: str) -> User | None:

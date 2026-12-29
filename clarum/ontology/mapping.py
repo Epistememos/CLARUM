@@ -6,7 +6,7 @@ import json
 from ..interview.context import make_llm
 from ..interview.traces import trace_call
 from ..llm import prompts
-from .store import load, merge, save
+from .store import changing, load, merge
 
 
 def workflow_elements(wf) -> dict[str, str]:
@@ -34,9 +34,9 @@ def map_session(s) -> list[str]:
     llm = make_llm(s)
     out = llm.call(purpose="ontology", system=prompts.ONTOLOGY_SYSTEM, user=user, schema=prompts.ONTOLOGY_SCHEMA)
     trace_call(s, llm, "map rulebook to business assets")
-    before = set(o.entities)
-    notes = merge(o, s.id, s.workflow.meta.name, workflow_elements(s.workflow), out)
-    save(o)
+    with changing() as o:  # read again: a colleague may have mapped theirs while the model was thinking
+        before = set(o.entities)
+        notes = merge(o, s.id, s.workflow.meta.name, workflow_elements(s.workflow), out)
     mine = o.links_for(s.id)
     ents = sorted({l.entity_id for l in mine})
     s.trace("action", "update shared ontology", [f"{len(mine)} links to {len(ents)} assets"]

@@ -8,7 +8,8 @@ import pytest
 
 from clarum import lifecycle, storage
 from clarum.call import audio, board, coach, handover, live, meaning, whisper
-from clarum.config import Settings, write_file
+from clarum import files
+from clarum.config import Settings
 from clarum.interview import Expert, Session
 from clarum.llm.client import LLM, CallRecord, LLMError
 
@@ -249,8 +250,8 @@ def test_a_call_processed_to_the_end_needs_no_more_building(stand_ins):
 
 def test_a_file_that_is_being_read_is_still_replaced(tmp_path):
     path = tmp_path / "x.json"
-    write_file(path, "old")
+    files.write(path, "old")
     reader = path.open()
     threading.Timer(0.1, reader.close).start()
-    write_file(path, "new")
+    files.write(path, "new")
     assert path.read_text() == "new"

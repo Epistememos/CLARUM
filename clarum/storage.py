@@ -4,8 +4,10 @@ from __future__ import annotations
 import json
 import threading
 from contextlib import contextmanager
+from pathlib import Path
 
-from .config import SESSIONS_DIR, write_file
+from . import files
+from .config import SESSIONS_DIR
 from .interview import Session, waiting_for
 
 _LOCK = threading.Lock()
@@ -20,10 +22,14 @@ class Busy(RuntimeError):
     """Somebody else's step is running on this workflow."""
 
 
+def _file(session_id: str) -> Path:
+    return SESSIONS_DIR / f"{session_id}.json"
+
+
 def revision(session_id: str) -> int:
     """The saved revision; 0 when nothing is saved."""
     try:
-        return json.loads((SESSIONS_DIR / f"{session_id}.json").read_text(encoding="utf-8")).get("revision", 0)
+        return json.loads(files.read(_file(session_id))).get("revision", 0)
     except FileNotFoundError:
         return 0
 
@@ -33,7 +39,7 @@ def save(s: Session) -> None:
         if revision(s.id) > s.revision:
             raise Stale(f"{display_title(s)} was changed by someone else meanwhile")
         s.revision += 1
-        write_file(SESSIONS_DIR / f"{s.id}.json", s.model_dump_json(indent=1))
+        files.save(_file(s.id), s)
 
 
 @contextmanager
@@ -55,11 +61,11 @@ def editor(session_id: str) -> str:
 
 
 def load(session_id: str) -> Session:
-    return Session.model_validate_json((SESSIONS_DIR / f"{session_id}.json").read_text(encoding="utf-8"))
+    return files.load(Session, _file(session_id))
 
 
 def delete(session_id: str) -> None:
-    (SESSIONS_DIR / f"{session_id}.json").unlink(missing_ok=True)
+    _file(session_id).unlink(missing_ok=True)
 
 
 def display_title(s: Session) -> str:

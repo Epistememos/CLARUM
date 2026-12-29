@@ -5,15 +5,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2] / "clarum"
 MAY_IMPORT = {
     "config": set(),
-    "users": {"config"},
+    "files": set(),
+    "users": {"config", "files"},
     "rulebook": set(),  # no model call, no file: the rest is built on it
     "llm": {"config", "rulebook"},
-    "deployment": {"config", "rulebook"},  # what runs in production never reaches a model
-    "actions": {"config", "rulebook", "deployment"},
+    "deployment": {"config", "files", "rulebook"},  # what runs in production never reaches a model
+    "actions": {"config", "files", "rulebook", "deployment"},
     "interview": {"config", "rulebook", "llm"},
-    "call": {"config", "interview", "llm"},
-    "storage": {"config", "interview"},
-    "ontology": {"config", "rulebook", "llm", "interview"},
+    "call": {"config", "files", "interview", "llm"},
+    "storage": {"config", "files", "interview"},
+    "ontology": {"config", "files", "rulebook", "llm", "interview"},
     "export": {"config", "rulebook", "interview", "ontology", "storage"},
     "lifecycle": {"call", "interview", "deployment", "ontology", "storage"},
     "ui": {"call", "config", "rulebook", "llm", "interview", "deployment", "actions", "ontology", "export", "storage", "lifecycle",

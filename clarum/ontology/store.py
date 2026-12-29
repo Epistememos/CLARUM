@@ -23,13 +23,17 @@ from __future__ import annotations
 
 import datetime as dt
 import re
+import threading
+from contextlib import contextmanager
 
 from pydantic import BaseModel, Field
 
+from .. import files
 from ..config import DATA_DIR
 from ..rulebook.ir import ID_RE
 
 ONTOLOGY_FILE = DATA_DIR / "ontology.json"
+_LOCK = threading.Lock()
 
 ROLES = ("attribute_of", "identifies", "describes", "concerns", "applies_to")
 
@@ -98,23 +102,26 @@ class Ontology(BaseModel):
 
 
 def load() -> Ontology:
-    if ONTOLOGY_FILE.exists():
-        return Ontology.model_validate_json(ONTOLOGY_FILE.read_text(encoding="utf-8"))
-    return Ontology()
+    return files.load(Ontology, ONTOLOGY_FILE) if ONTOLOGY_FILE.exists() else Ontology()
 
 
 def save(o: Ontology) -> None:
-    ONTOLOGY_FILE.parent.mkdir(parents=True, exist_ok=True)
-    tmp = ONTOLOGY_FILE.with_suffix(".json.tmp")
-    tmp.write_text(o.model_dump_json(indent=1), encoding="utf-8")
-    tmp.replace(ONTOLOGY_FILE)
+    files.save(ONTOLOGY_FILE, o)
+
+
+@contextmanager
+def changing():
+    """The newest ontology, to change and save in one go: every rulebook shares it, so a save must not erase another's."""
+    with _LOCK:
+        o = load()
+        yield o
+        save(o)
 
 
 def forget(session_id: str) -> None:
     """Drop a deleted rulebook's links; the assets it shared with others stay."""
-    o = load()
-    o.links = [l for l in o.links if l.session_id != session_id]
-    save(o)
+    with changing() as o:
+        o.links = [l for l in o.links if l.session_id != session_id]
 
 
 def _slug(text: str) -> str:
