@@ -11,7 +11,7 @@ from ...config import ROOT
 from ...deployment import registry
 from ...interview import Session
 from ...lifecycle import PHASE_LABEL, PHASES
-from .. import art, people, state
+from .. import people, state, theme
 from ..components import rotating_quote
 from ..quotes import QUOTES
 from ..tabs import call, chat, checklist, code, graph, log, rulebook, tests
@@ -50,7 +50,7 @@ def _header(s: Session) -> None:
             markup(f"<div class='cl-steps'>{trail}</div><h1 class='cl-title'>{html.escape(title)}</h1>")
             rotating_quote(QUOTES)  # a random line from a poet, erased and rewritten every 10 seconds
         with right:
-            drawing(art.ivy_divider("100%"), "right")
+            drawing(theme.svg("ivy_divider", "100%"), "right")
 
 
 def _exports(s: Session) -> None:

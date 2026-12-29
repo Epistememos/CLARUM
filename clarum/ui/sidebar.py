@@ -11,7 +11,7 @@ from ..deployment import registry
 from ..export.bundle import export_all
 from ..interview import Session, refresh_analysis, skip_phase
 from ..lifecycle import PHASE_LABEL
-from . import art, state
+from . import state, theme
 from .components import session_list
 
 
@@ -93,7 +93,7 @@ def render(sessions: list[dict]) -> None:
     with st.sidebar:
         # assets/sidebar.js calls the workflows page "manage"
         view = "manage" if state.page() == state.WORKFLOWS else state.page()
-        clicked = session_list(_recent_items(sessions), s.id if is_open else None, _budget_row(s, sessions), art.ivy_hanging("46%"), view=view, user=state.me().name)
+        clicked = session_list(_recent_items(sessions), s.id if is_open else None, _budget_row(s, sessions), theme.svg("ivy_hanging", "46%"), view=view, user=state.me().name)
         if clicked.manage:
             state.go(state.WORKFLOWS)
         if clicked.home:

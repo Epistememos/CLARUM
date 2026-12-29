@@ -1,4 +1,4 @@
-"""Colours, fonts and the page's stylesheet (assets/theme.css)."""
+"""Colours, fonts, and what is in assets/: stylesheets, browser code and drawings."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -25,6 +25,12 @@ def css(name: str) -> str:
 
 def js(name: str) -> str:
     return (_ASSETS / f"{name}.js").read_text(encoding="utf-8")
+
+
+def svg(name: str, width: str, style: str = "") -> str:
+    """An ink drawing from assets/, in the colours above. The code that drew them is in git: clarum/ui/art.py, before 2026-12-28."""
+    text = (_ASSETS / f"{name}.svg").read_text(encoding="utf-8").strip()
+    return Template(text).substitute(_VALUES, SIZE=f"width:{width};height:auto;{style}")
 
 
 def apply() -> None:

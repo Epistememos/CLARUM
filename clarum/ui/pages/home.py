@@ -7,7 +7,7 @@ import streamlit as st
 
 from ... import storage
 from ...ontology import graph, store
-from .. import art, state
+from .. import state, theme
 from ..graph_view import explore
 from ..widgets import drawing, legend, markup, section
 
@@ -46,7 +46,7 @@ def _poem() -> None:
                           for i, lines in enumerate(POEM))
         markup(f"<div class='cl-steps'><span class='now'>mimesis</span></div><div class='cl-poem'>{stanzas}</div>")
     with right:
-        drawing(art.rose_vine("62%"))
+        drawing(theme.svg("rose_vine", "62%"))
 
 
 def _usage(u: dict, o: store.Ontology, assets: list[str]) -> None:

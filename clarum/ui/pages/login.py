@@ -4,14 +4,14 @@ from __future__ import annotations
 import streamlit as st
 
 from ... import users
-from .. import art, state
+from .. import state, theme
 from ..widgets import drawing, markup
 
 
 def render() -> None:
     _, middle, side = st.columns([0.6, 3, 2], vertical_alignment="center")
     with side:
-        drawing(art.rose_vine("62%"))
+        drawing(theme.svg("rose_vine", "62%"))
     with middle:
         everyone = users.everyone()
         markup("<h1 class='cl-title'>who is working?</h1><div class='cl-lede cl-login'>what you say in an interview is recorded "

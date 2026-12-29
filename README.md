@@ -174,10 +174,10 @@ clarum/
   ontology/         store.py: the shared assets, validated by code     mapping.py: the model's proposal     graph.py
   export/           obsidian.py, pdf.py, bundle.py (everything in one zip)
   actions/          outbox.py: runs, and what needs a person to confirm     google.py: sign-in, MCP calls     sheets.py
-  ui/               the Streamlit app: state.py, theme.py, widgets.py, sidebar.py, people.py, components.py, art.py
+  ui/               the Streamlit app: state.py, theme.py, widgets.py, sidebar.py, people.py, components.py
     pages/          sign-in, home, workflows, outbox, connections, an open workflow, and the windows (dialogs.py)
     tabs/           one module per tab of an open workflow
-    assets/         the stylesheets and the browser code (.css, .js)
+    assets/         the stylesheets, the browser code and the drawings (.css, .js, .svg)
 ```
 
 </details>

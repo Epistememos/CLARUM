@@ -7,7 +7,7 @@ import streamlit as st
 
 from ...interview import Message, Session, approve_round, handle_expert_message, run_test_round, start_best_practices
 from ...interview.traces import change_lines
-from .. import art, people, state
+from .. import people, state, theme
 from ..components import autoscroll
 from ..widgets import drawing, md_html
 
@@ -18,7 +18,7 @@ def render(s: Session) -> None:
         box = st.container(height=520, border=False, key="cc_log")
         with box:
             if not s.transcript:
-                drawing(art.flame_lily("84px", "margin:1.2rem 0 .6rem 0"))
+                drawing(theme.svg("flame_lily", "84px", "margin:1.2rem 0 .6rem 0"))
                 st.markdown(
                     "<div class='cc-empty'>describe the workflow in your own words: what starts it, "
                     "what you check, the thresholds, what you decide and what happens next.<br>write everything you know. "
