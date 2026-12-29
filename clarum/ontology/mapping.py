@@ -3,8 +3,7 @@ from __future__ import annotations
 
 import json
 
-from ..interview.context import make_llm
-from ..interview.traces import trace_call
+from ..interview.context import ask
 from ..llm import prompts
 from .store import changing, load, merge
 
@@ -31,9 +30,7 @@ def map_session(s) -> list[str]:
     user = (f"<existing_entities>\n{json.dumps(known)}\n</existing_entities>\n\n"
             f"<workflow name=\"{s.workflow.meta.name}\">\n{s.workflow.meta.purpose}\n</workflow>\n\n"
             f"<elements>\n{json.dumps(_element_brief(s.workflow))}\n</elements>")
-    llm = make_llm(s)
-    out = llm.call(purpose="ontology", system=prompts.ONTOLOGY_SYSTEM, user=user, schema=prompts.ONTOLOGY_SCHEMA)
-    trace_call(s, llm, "map rulebook to business assets")
+    out = ask(s, "map rulebook to business assets", purpose="ontology", system=prompts.ONTOLOGY_SYSTEM, user=user, schema=prompts.ONTOLOGY_SCHEMA)
     with changing() as o:  # read again: a colleague may have mapped theirs while the model was thinking
         before = set(o.entities)
         notes = merge(o, s.id, s.workflow.meta.name, workflow_elements(s.workflow), out)

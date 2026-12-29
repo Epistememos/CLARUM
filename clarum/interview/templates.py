@@ -8,9 +8,8 @@ from ..llm import prompts
 from ..rulebook import messages, reports
 from ..rulebook.ir import MessageTemplate, ReportTemplate
 from .changes import apply_changes
-from .context import dialogue, make_llm, model_json
+from .context import ask, dialogue, model_json
 from .session import ChangeLog, Session, refresh_analysis
-from .traces import trace_call
 
 
 def draft_messages(s: Session) -> None:
@@ -19,12 +18,10 @@ def draft_messages(s: Session) -> None:
     finals = set(wf.final_outcomes())
     if not finals:
         return
-    llm = make_llm(s)
     names = sorted(messages.known_names(wf) - messages.SPECIAL)
     user = (f"<workflow_model>\n{model_json(wf)}\n</workflow_model>\n<placeholders>{', '.join(names)}</placeholders>\n"
             f"<final_results>{', '.join(sorted(finals))}</final_results>\n<recent_dialogue>\n{dialogue(s)}\n</recent_dialogue>")
-    out = llm.call(purpose="messages", system=prompts.MESSAGES_SYSTEM, user=user, schema=prompts.MESSAGES_SCHEMA)
-    trace_call(s, llm, "draft messages")
+    out = ask(s, "draft messages", purpose="messages", system=prompts.MESSAGES_SYSTEM, user=user, schema=prompts.MESSAGES_SCHEMA)
     for m in out.get("messages", []):
         if m.get("outcome") in finals:
             s.message_drafts[m["outcome"]] = {k: m.get(k, "") for k in ("to", "subject", "body", "why")}
@@ -56,13 +53,11 @@ def draft_reports(s: Session) -> None:
     wf = s.workflow
     if not wf.decisions:
         return
-    llm = make_llm(s)
     names = sorted(messages.known_names(wf) - messages.SPECIAL)
     user = (f"<workflow_model>\n{model_json(wf)}\n</workflow_model>\n<values>{', '.join(names)}</values>\n"
             f"<results>{', '.join(sorted({o.id for o in wf.outcomes}))}</results>\n"
             f"<recent_dialogue>\n{dialogue(s, 30)}\n</recent_dialogue>")
-    out = llm.call(purpose="reports", system=prompts.REPORTS_SYSTEM, user=user, schema=prompts.REPORTS_SCHEMA)
-    trace_call(s, llm, "draft reports")
+    out = ask(s, "draft reports", purpose="reports", system=prompts.REPORTS_SYSTEM, user=user, schema=prompts.REPORTS_SCHEMA)
     for r in out.get("reports", []):
         rid = re.sub(r"[^a-z0-9_]", "_", str(r.get("id", "")).lower()).strip("_")
         if rid:

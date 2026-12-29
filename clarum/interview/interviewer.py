@@ -3,18 +3,16 @@ from __future__ import annotations
 
 from ..llm import prompts
 from .changes import apply_changes
-from .context import interviewer_message, make_llm
+from .context import ask, interviewer_message
 from .session import Question, Session, blocking_issues, refresh_analysis
-from .traces import trace_call, trace_changes, trace_checks
+from .traces import trace_changes, trace_checks
 
 
 def interviewer_turn(s: Session, expert_text: str, note: str = "") -> None:
-    llm = make_llm(s)
     system = prompts.interviewer_system(s.settings.user_mode, s.settings.domain)
     targets = set(s.question.targets) if s.question else set()
     n0, v0 = len(s.changelog), s.workflow.version
-    out = llm.call(purpose="interview", system=system, user=interviewer_message(s, expert_text, note), schema=prompts.TURN_SCHEMA)
-    trace_call(s, llm, "thinking")
+    out = ask(s, "thinking", purpose="interview", system=system, user=interviewer_message(s, expert_text, note), schema=prompts.TURN_SCHEMA)
     _, errors = apply_changes(s, out.get("changes", []), targets)
 
     if errors:  # one repair attempt: the model sees exactly why its changes were refused
@@ -23,8 +21,7 @@ def interviewer_turn(s: Session, expert_text: str, note: str = "") -> None:
         s.last_errors = errors
         repair_note = ("Some of your changes were rejected (see rejected_changes_from_your_last_turn). Re-send corrected "
                        "versions of ONLY those changes, keep message_to_expert empty, and re-send your question.")
-        out2 = llm.call(purpose="repair", system=system, user=interviewer_message(s, expert_text, repair_note), schema=prompts.TURN_SCHEMA)
-        trace_call(s, llm, "repair refused changes")
+        out2 = ask(s, "repair refused changes", purpose="repair", system=system, user=interviewer_message(s, expert_text, repair_note), schema=prompts.TURN_SCHEMA)
         _, errors = apply_changes(s, out2.get("changes", []), targets)
         if errors:
             s.trace("error", f"still refused: {len(errors)}", errors[:3])

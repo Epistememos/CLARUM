@@ -18,10 +18,9 @@ from ..rulebook import compiler
 from ..rulebook.ir import SYSTEM_OUTCOMES, TestCase
 from ..rulebook.render import rulebook_markdown
 from . import guard
-from .context import dialogue, make_llm, model_json
+from .context import ask, dialogue, model_json
 from .interviewer import interviewer_turn
 from .session import Question, Session, TestRun, refresh_analysis
-from .traces import trace_call
 
 
 def _parse_obj(text: str) -> dict:
@@ -43,13 +42,11 @@ def _execute(s: Session, cases: list[dict]) -> None:
 
 
 def _tester_cases(s: Session, extra: str = "") -> list[dict]:
-    llm = make_llm(s)
     user = f"<rulebook>\n{rulebook_markdown(s.workflow, for_tester=True)}\n</rulebook>"
     if extra:
         user += f"\n\n<request>\n{extra}\n</request>"
-    out = llm.call(purpose="tester", system=prompts.TESTER_SYSTEM, user=user, schema=prompts.TESTER_SCHEMA,
-                   model=s.settings.tester_model)
-    trace_call(s, llm, "tester reads only the rulebook" if not extra else "tester targets uncovered rules")
+    out = ask(s, "tester targets uncovered rules" if extra else "tester reads only the rulebook", purpose="tester",
+              system=prompts.TESTER_SYSTEM, user=user, schema=prompts.TESTER_SCHEMA, model=s.settings.tester_model)
     cases = []
     for raw in out.get("cases", []):
         cases.append({
@@ -90,14 +87,12 @@ def run_test_round(s: Session) -> None:
     s.trace("check", "compile and run the cases", [f"{len(cases)} cases · {len(fired_now)} of {len(fired_now) + len(untested_now)} rules exercised"])
 
     # the interviewer judges against the expert's intent
-    llm = make_llm(s)
     brief = [{k: c[k] for k in ("name", "kind", "record", "judgment_values", "predicted_outcome", "predicted_rules", "ambiguity",
                                "actual_outcome", "actual_status", "actual_reason")} for c in cases]
     user = (f"<workflow_model>\n{model_json(s.workflow)}\n</workflow_model>\n\n"
             f"<expert_transcript>\n{dialogue(s, 40)}\n</expert_transcript>\n\n"
             f"<cases>\n{json.dumps(brief, default=str)}\n</cases>")
-    out = llm.call(purpose="judge", system=prompts.JUDGE_SYSTEM, user=user, schema=prompts.JUDGE_SCHEMA)
-    trace_call(s, llm, "judge against your intent")
+    out = ask(s, "judge against your intent", purpose="judge", system=prompts.JUDGE_SYSTEM, user=user, schema=prompts.JUDGE_SCHEMA)
     verdicts = {v["case"]: v for v in out.get("verdicts", [])}
     for c in cases:
         v = verdicts.get(c["name"], {})

@@ -8,19 +8,17 @@ from pydantic import ValidationError
 from ..llm import prompts
 from ..rulebook.ir import Rejection
 from .changes import apply_changes
-from .context import make_llm, model_json
+from .context import ask, model_json
 from .interviewer import interviewer_turn
 from .session import Question, Session, Suggestion, blocking_issues, refresh_analysis
-from .traces import trace_call, trace_changes, trace_checks
+from .traces import trace_changes, trace_checks
 
 
 def start_best_practices(s: Session) -> None:
-    llm = make_llm(s)
     rejected = "\n".join(f"- {r.summary}" for r in s.workflow.rejected) or "none"
     user = f"<workflow_model>\n{model_json(s.workflow)}\n</workflow_model>\n<rejected_by_expert>\n{rejected}\n</rejected_by_expert>"
-    out = llm.call(purpose="best_practices", system=prompts.best_practice_system(s.settings.domain, s.settings.max_suggestions),
-                   user=user, web_search=s.settings.web_search)
-    trace_call(s, llm, "search best practices")
+    out = ask(s, "search best practices", purpose="best_practices",
+              system=prompts.best_practice_system(s.settings.domain, s.settings.max_suggestions), user=user, web_search=s.settings.web_search)
     s.suggestions = []
     for sg in out.get("suggestions", [])[: s.settings.max_suggestions]:
         try:

@@ -7,10 +7,19 @@ from ..llm.client import LLM
 from ..rulebook.ir import Workflow
 from . import guard
 from .session import Session, blocking_issues
+from .traces import trace_call
 
 
 def make_llm(s: Session) -> LLM:
     return LLM(s.settings, s.ledger)
+
+
+def ask(s: Session, step: str, **request) -> dict:
+    """One request to the model, and its step in the chat (what it thought, what it cost). request: see LLM.call."""
+    llm = make_llm(s)
+    out = llm.call(**request)
+    trace_call(s, llm, step)
+    return out
 
 
 def model_json(wf: Workflow) -> str:
