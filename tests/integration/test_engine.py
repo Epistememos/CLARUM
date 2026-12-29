@@ -233,8 +233,8 @@ def test_suite_never_saves_a_result_the_expert_rejected(monkeypatch):
     s.test_runs = [interview.TestRun(round=1, cases=[late])]
     late = s.test_runs[0].cases[0]  # the run keeps its own copy
     interview.rerun(s)
-    assert late["actual_outcome"] == "reject"
-    s.review_queue, s.phase = [late["name"]], "test_review"
+    assert late.actual_outcome == "reject"
+    s.review_queue, s.phase = [late.name], "test_review"
     rounds.ask_next_review(s)
     monkeypatch.setattr(rounds, "interviewer_turn", lambda s, text, note="": None)  # the model changes nothing
 

@@ -69,9 +69,41 @@ class Suggestion(BaseModel):
     status: Literal["pending", "accepted", "rejected", "modified"] = "pending"
 
 
+class Case(BaseModel):
+    """One case of a test round, filled in as it goes: written, run, judged, then answered by the expert."""
+
+    # written by the tester, who read only the rulebook
+    name: str = "case"
+    kind: str = "normal"  # normal | boundary | invalid_input | missing_data | trap
+    record: dict = Field(default_factory=dict)
+    judgment_values: dict = Field(default_factory=dict)
+    predicted_outcome: str = ""
+    predicted_rules: list[str] = Field(default_factory=list)
+    reasoning: str = ""
+    ambiguity: str = ""
+    # what the compiled code did
+    actual_outcome: str = ""
+    actual_status: str = ""
+    actual_reason: str = ""
+    fired: list[str] = Field(default_factory=list)  # the rules that applied
+    # what the judge, who knows the expert's intent, says of it
+    verdict: str = ""  # agree | tester_misread | logic_mismatch | needs_expert
+    intended_outcome: str = ""
+    explanation: str = ""
+    fix_suggestion: str = ""
+    question_for_expert: str = ""
+    targets: list[str] = Field(default_factory=list)
+    # the expert's review
+    review: str = ""  # ok | open | resolved
+    expert_answer: str = ""
+    expected_by_expert: str | None = None  # the result the expert said is right
+    still_wrong: bool = False  # the code disagrees with it even after the update
+    model_changed: bool = False
+
+
 class TestRun(BaseModel):
     round: int
-    cases: list[dict] = Field(default_factory=list)
+    cases: list[Case] = Field(default_factory=list)
     summary: str = ""
 
 
