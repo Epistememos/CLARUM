@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from ..config import DOMAINS
+from ..rulebook import catalog
 from ..rulebook.expr import FUNCTIONS
 
 MODEL_SPEC = f"""\
@@ -16,6 +17,10 @@ Element kinds and their extra fields:
   follows_general_rules: [allowed values the expert confirmed need no rule of their own] (enum only)}}
   The checklist blocks while an allowed value is neither named in a rule nor in follows_general_rules: ask whether
   that value follows the same rules as the others ("Do lodging, meals and other follow the same receipt rule?").
+  An input is a column of the expert's data, unless it has a lookup: then code fetches it just before the rules run.
+  lookup: {{source, fact, fixed: {{setting: value, the same for every case}}, given: {{setting: id of the input that holds it}}}}
+  Only the sources listed under "Lookups" below exist. A looked-up input is never required: when it is missing, a rule
+  that needs it escalates, unless a rule for is_missing(id) says otherwise.
 - term: glossary / data dictionary entry. {{name, definition, maps_to: [ids of inputs/derived that implement it]}}
   Define every business word the expert uses ("late", "material", "new vendor"...).
 - derived: a computed value. {{type, expression}}
@@ -44,6 +49,16 @@ Expressions: a Python-like subset over ids. Allowed: and, or, not, == != < <= > 
 {chr(10).join('  - ' + v for v in FUNCTIONS.values())}
 Never use the current date: if a rule depends on "today", add an input such as review_date.
 Decimal amounts: write 500 or 500.0, never "500 EUR". Compare enums to their exact allowed values.
+
+Lookups (the type of the input must be the type of the fact):
+{catalog.spec()}
+When a rule needs a fact the expert checks somewhere (a website, a system) rather than reads in their data, ask where it
+comes from. If a source above has it, propose that source, say plainly that it is not the site they use when it is not,
+and set the lookup on the input. If none has it, keep it as a column someone fills in, and say so. For each source, find
+out: its settings, how old it may be, what happens when it does not cover the case or gives nothing, and, when two
+sources tell different things, which one counts and when. Ask only what the expert has not already said.
+A looked-up input blocks until the expert confirms it: one question in plain words can show several facts of one source
+with their settings, with all their ids in targets.
 """
 
 CERTAINTY_RULES = """\
@@ -59,7 +74,7 @@ Change the meaning of a stated/confirmed element only when the expert just told 
 the question just answered, or the new version is "stated" with a quote from the message you are reading now. When the expert
 corrects themselves, make the change everywhere it matters, under the same ids (a limit often stands in several rules), and do not
 ask again. Never delete such an element unless its id was in those targets. Every change needs a short reason.
-- Column lock: each input is a column of the expert's data, so its id must be the exact name the expert uses.
+- Column lock: each input without a lookup is a column of the expert's data, so its id must be the exact name the expert uses.
   When the expert names their columns, copy those names as ids, never rename them (not "expense_amount" for
   "amount"). An input whose id the expert never wrote stays "inferred" until a question shows that exact name and
   the expert confirms it; one question can confirm several names ("I will read these columns: a, b, c. Correct?").

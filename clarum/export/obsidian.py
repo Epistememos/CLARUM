@@ -6,6 +6,7 @@ import re
 import shutil
 from pathlib import Path
 
+from ..rulebook.catalog import describe
 from ..rulebook.ir import CERTAINTY_HELP, Workflow
 from ..rulebook.refs import element_refs
 from ..rulebook.render import POLICY_TEXT
@@ -66,7 +67,8 @@ def write_obsidian(wf: Workflow, root: Path, session_id: str | None = None, onto
             body += [e.description, ""]
         if kind == "input":
             body += [f"- Type: `{e.type}`" + (f" ({', '.join(e.allowed_values)})" if e.allowed_values else ""),
-                     f"- Required: {'yes' if e.required else 'no'}", f"- Unit: {e.unit or '-'}", ""]
+                     f"- Required: {'yes' if e.required else 'no'}", f"- Unit: {e.unit or '-'}",
+                     *([f"- Looked up: {describe(e.lookup)}"] if e.lookup else []), ""]
         elif kind == "term":
             body += [f"**Definition:** {e.definition}", ""]
         elif kind == "derived":

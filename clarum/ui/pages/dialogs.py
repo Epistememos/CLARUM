@@ -44,8 +44,8 @@ def run_dialog(sid: str, name: str) -> None:
 def _example_record(wf) -> dict:
     """A record to try: the first approved test case, otherwise the inputs' examples."""
     if wf.tests:
-        return dict(wf.tests[0].record)
-    return {i.id: (i.example or (i.allowed_values[0] if i.allowed_values else "")) for i in wf.inputs}
+        return {k: v for k, v in wf.tests[0].record.items() if k not in {i.id for i in wf.inputs if i.lookup}}
+    return {i.id: (i.example or (i.allowed_values[0] if i.allowed_values else "")) for i in wf.inputs if i.lookup is None}
 
 
 @st.dialog("use the api", width="large")
@@ -64,7 +64,7 @@ def api_dialog(sid: str) -> None:
                "values, and the message to send when a template is saved for that outcome.")
     recent = registry.runs(sid, last=8)
     if recent:
-        table(pd.DataFrame([{**r, "at": r["at"].replace("T", " ")} for r in reversed(recent)]))
+        table(pd.DataFrame([{**{k: v for k, v in r.items() if k != "looked_up"}, "at": r["at"].replace("T", " ")} for r in reversed(recent)]))
 
 
 @st.dialog("use in palantir aip", width="large")

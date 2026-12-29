@@ -114,6 +114,8 @@ class Check:
 
     def name(self, kind: str, e: Element, old: Element | None) -> None:
         """Column and result lock: the id must be a name the expert gave, or one a question showed them."""
+        if getattr(e, "lookup", None):  # not a column of theirs: _lookups in the checklist asks about it instead
+            return
         if kind not in LOCKED or not settled(e) or settled(old) or guard.mentions(self.corpus, e.id):
             return
         q = self.s.question

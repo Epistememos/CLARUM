@@ -1,6 +1,7 @@
 """Human-readable rulebook (Markdown) generated from the model."""
 from __future__ import annotations
 
+from .catalog import describe
 from .ir import CERTAINTY_HELP, SYSTEM_OUTCOMES, Workflow
 
 POLICY_TEXT = {
@@ -35,6 +36,10 @@ def rulebook_markdown(wf: Workflow, for_tester: bool = False) -> str:
         allowed = ", ".join(i.allowed_values) if i.allowed_values else i.unit
         out.append(f"| `{i.id}`{m(i.certainty)} | {i.type} | {'yes' if i.required else 'no'} | {_cell(allowed)} | {_cell(i.description)} |")
     out.append("")
+    looked_up = [i for i in wf.inputs if i.lookup]
+    if looked_up and not for_tester:
+        out += ["Looked up just before the rules run, unless the record already has a value. What cannot be found stays empty:", ""]
+        out += [f"- `{i.id}`: {describe(i.lookup)}" for i in looked_up] + [""]
 
     out += ["## 2. Definitions", ""]
     for t in wf.terms:

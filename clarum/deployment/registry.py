@@ -22,7 +22,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-from .. import files
+from .. import files, lookups
 from ..config import DATA_DIR
 from ..rulebook import compiler, messages
 from ..rulebook.ir import Workflow
@@ -128,7 +128,8 @@ def live_workflows() -> list[dict]:
             continue
         wf = _model(d.name, v)
         out.append({"id": d.name, "name": wf.meta.name, "version": v,
-                    "inputs": [{"id": i.id, "type": i.type, "required": i.required, "allowed": i.allowed_values}
+                    "inputs": [{"id": i.id, "type": i.type, "required": i.required, "allowed": i.allowed_values,
+                                **({"looked_up": i.lookup.source} if i.lookup else {})}
                                for i in wf.inputs],
                     "outcomes": wf.final_outcomes()})
     return out
@@ -195,14 +196,20 @@ def run(workflow_id: str, record: dict, version: int | None = None) -> dict:
     if version is None:
         raise DeployError([f"workflow {workflow_id} is not deployed"])
     module, wf = load_version(workflow_id, version)
+    record, found = lookups.fill(wf, record)  # the facts first, then the frozen code
     result = module.run(record)  # no judge: a judgment step returns ESCALATE rather than guessing
+    if result["status"] == "missing_data" and any(n["missing"] for n in found.values()):
+        result["reason"] += f". Looked up: {lookups.in_words(found)}"
     out = {"workflow": workflow_id, "version": version, "outcome": result["outcome"], "status": result["status"],
            "reason": result["reason"], "values": result.get("values", {}), "trace": result.get("trace", [])}
+    if found:
+        out["looked_up"] = found
     msg = messages.for_result(wf, result)
     if msg:
         out["message"] = msg
     folder = _dir(workflow_id)
     with _alone(folder / "runs.lock"), open(folder / "runs.jsonl", "a", encoding="utf-8") as f:
-        f.write(json.dumps({"at": now(), "version": version, "outcome": out["outcome"], "status": out["status"]},
+        f.write(json.dumps({"at": now(), "version": version, "outcome": out["outcome"], "status": out["status"],
+                            **({"looked_up": found} if found else {})},
                            default=str) + "\n")
     return out

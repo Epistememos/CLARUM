@@ -297,3 +297,14 @@ Refactor on the branch `refactor/building-blocks`, one commit per step. Layers, 
   27 rulebooks, seven of them from saved sessions. The drawings are SVG files, byte for byte what the code drew.
 - Two simulated interviews with Haiku afterwards: see the results folder. No new check fired wrongly.
 - Not checked: a live call, Google, and the new guardrails with Opus.
+
+## 2026-12-29
+
+- Lookups: an input can come from a public web service (`rulebook/catalog.py` describes them, `lookups/` reads them). First two: the
+  airport forecast (TAF) and a 16-day forecast. Fetched before the rules, kept with the result, confirmed by the expert.
+- Closed a gap in the compiled code: `==`, `!=`, `in` and `contains` treated a missing value as "different", so a flight could be kept
+  because the storm could not be looked up. They now escalate, as `<` and `>` did. Same checklist on 27 rulebooks, and the 21
+  approved tests of saved sessions still pass. A version deployed before this keeps its old code until it is deployed again.
+- Tried with the real services and an interview with Haiku ($0.01, my answers): it proposed the TAF by itself and asked whether
+  temporary weather counts and for how long. Five rows gave the expected results.
+- Not checked: the whole path in the browser, a Google Sheet with lookups, an interview about the 16-day forecast, Opus.

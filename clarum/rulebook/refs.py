@@ -14,6 +14,9 @@ def element_refs(wf: Workflow) -> dict[str, set[str]]:
             return set()
 
     refs: dict[str, set[str]] = {}
+    for i in wf.inputs:
+        if i.lookup:
+            refs[i.id] = set(i.lookup.given.values())
     for d in wf.derived:
         refs[d.id] = safe(d.expression)
     for j in wf.judgments:

@@ -7,7 +7,8 @@
     GET  /workflows/<id>              one of them
     POST /workflows/<id>/run          body: one record {"amount": "250", ...}, or {"records": [{...}, {...}]}
                                       answer: outcome, status, reason, computed values, and the message to
-                                      send if the expert saved a template for that outcome
+                                      send if the expert saved a template for that outcome;
+                                      looked_up: the facts fetched for it, and where from
 
 Each request reads which version is live, so deploying a new version or going back needs no restart.
 """

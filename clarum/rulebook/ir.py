@@ -11,7 +11,7 @@ import re
 import uuid
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator, model_serializer
+from pydantic import BaseModel, Field, field_validator, model_serializer, model_validator
 
 ID_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 
@@ -70,6 +70,20 @@ class Element(BaseModel):
         return v
 
 
+class Lookup(BaseModel):
+    """Where an input comes from when it is not a column of the expert's data. What exists: catalog.py."""
+
+    source: str  # taf, forecast
+    fact: str  # which of its facts
+    fixed: dict[str, str] = Field(default_factory=dict)  # setting -> the same value for every case
+    given: dict[str, str] = Field(default_factory=dict)  # setting -> the input that holds it
+
+    @field_validator("fixed", mode="before")
+    @classmethod
+    def _as_text(cls, v):  # models send 45.5 as well as "45.5"
+        return {k: str(x) for k, x in v.items()} if isinstance(v, dict) else v
+
+
 class InputField(Element):
     type: DataType
     required: bool = True
@@ -78,6 +92,13 @@ class InputField(Element):
     follows_general_rules: list[str] = Field(default_factory=list)
     unit: str = ""
     example: str = ""
+    lookup: Lookup | None = None  # None: a column of the expert's data
+
+    @model_validator(mode="after")
+    def _may_be_missing(self):  # a service can be down: the rules then escalate, the row itself is not invalid
+        if self.lookup is not None:
+            self.required = False
+        return self
 
 
 class Term(Element):

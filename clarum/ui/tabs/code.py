@@ -6,6 +6,7 @@ import json
 
 import streamlit as st
 
+from ... import lookups
 from ...interview import Session
 from ...rulebook import compiler, messages
 from ...rulebook.ir import Workflow
@@ -31,11 +32,12 @@ def render(s: Session) -> None:
 
 def _one_record(wf: Workflow, module) -> None:
     section("try one record")
-    example = {i.id: i.example or "" for i in wf.inputs}
+    example = {i.id: i.example or "" for i in wf.inputs if i.lookup is None}
     raw = st.text_area("Record (JSON)", json.dumps(example, indent=1), height=160)
     if st.button("Run"):
         try:
-            plain(module.run(json.loads(raw)))
+            record, found = lookups.fill(wf, json.loads(raw))
+            plain(module.run(record) | ({"looked_up": found} if found else {}))
         except json.JSONDecodeError as e:
             st.error(f"invalid json: {e}")
 
@@ -47,7 +49,13 @@ def _file(wf: Workflow, module) -> None:
     if up is None:
         return
     df = read_table(up)
-    results = [module.run(row) for row in df.to_dict("records")]
+    rows, found = map(list, zip(*(lookups.fill(wf, row) for row in df.to_dict("records")))) if len(df) else ([], [])
+    results = [module.run(row) for row in rows]
+    for i in wf.inputs:
+        if i.lookup:
+            df[i.id] = [row[i.id] for row in rows]
+    if any(found):
+        df["looked_up"] = [lookups.in_words(f) for f in found]
     df["outcome"] = [r["outcome"] if isinstance(r["outcome"], str) else json.dumps(r["outcome"]) for r in results]
     df["status"] = [r["status"] for r in results]
     df["explanation"] = [r["reason"] for r in results]

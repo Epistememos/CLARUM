@@ -18,14 +18,14 @@ import random
 from dataclasses import asdict, dataclass, field
 from decimal import Decimal
 
-from . import compiler
+from . import catalog, compiler
 from . import expr as X
 from .ir import Workflow
 from .messages import unknown_placeholders
 from .reports import unknown_placeholders as report_unknown
 
 MAX_SAMPLES = 3000
-STILL_RUNS = {"unconfirmed", "pending_suggestion", "unmentioned_values", "disagreement"}  # open questions that do not stop the code from running
+STILL_RUNS = {"unconfirmed", "pending_suggestion", "unmentioned_values", "disagreement", "bad_lookup", "lookup_unconfirmed"}  # open questions that do not stop the code from running
 
 
 @dataclass
@@ -48,7 +48,7 @@ def _block(code: str, message: str, *ids: str) -> Issue:
 
 def _structure(wf: Workflow) -> list[Issue]:
     issues, uses = _formulas(wf)
-    return [*_duplicate_ids(wf), *issues, *_empty_lists(wf), *_unmentioned_values(wf), *_placeholders(wf), *_cycles(uses),
+    return [*_duplicate_ids(wf), *issues, *_empty_lists(wf), *_unmentioned_values(wf), *_lookups(wf), *_placeholders(wf), *_cycles(uses),
             *_final_decision(wf), *_unused(wf, uses)]
 
 
@@ -110,6 +110,19 @@ def _empty_lists(wf: Workflow) -> list[Issue]:
             for i in wf.inputs if i.type == "enum" and not i.allowed_values]
 
 
+def _lookups(wf: Workflow) -> list[Issue]:
+    """A looked-up fact must exist, and the expert must have agreed to where it comes from."""
+    issues = []
+    for i in wf.inputs:
+        if i.lookup is None:
+            continue
+        issues += [_block("bad_lookup", f"input {i.id}: {p}", i.id) for p in catalog.problems(wf, i)]
+        if i.certainty != "confirmed":
+            issues.append(_block("lookup_unconfirmed", f"input {i.id} will be looked up: {catalog.describe(i.lookup)}. Ask the expert to "
+                                 "confirm that source and its settings (one question can cover every fact from the same source)", i.id))
+    return issues
+
+
 def _placeholders(wf: Workflow) -> list[Issue]:
     issues = []
     for o in wf.outcomes:
@@ -156,7 +169,7 @@ def _final_decision(wf: Workflow) -> list[Issue]:
 
 
 def _unused(wf: Workflow, uses: dict[str, set[str]]) -> list[Issue]:
-    used = set().union({wf.meta.final_decision}, *uses.values())
+    used = set().union({wf.meta.final_decision}, *uses.values(), *(i.lookup.given.values() for i in wf.inputs if i.lookup))
     issues = [Issue("unused_input", "warning", f"input {i.id} is not used by any rule", [i.id]) for i in wf.inputs if i.id not in used]
     return issues + [Issue("term_mapping", "warning", f"term {t.id} maps to unknown element '{m}'", [t.id])
                      for t in wf.terms for m in t.maps_to if wf.find(m) is None]
@@ -194,6 +207,8 @@ def _unmentioned_values(wf: Workflow) -> list[Issue]:
 def _traceability(wf: Workflow) -> list[Issue]:
     issues: list[Issue] = []
     for kind, e in wf.elements():
+        if e.certainty == "inferred" and getattr(e, "lookup", None):
+            continue  # see _lookups
         if e.certainty == "inferred" and kind == "input":
             issues.append(Issue("unconfirmed", "blocking", f"input {e.id} was inferred by Clarum: ask whether the expert's "
                                 f"data has a column named exactly '{e.id}' (show that name in the question)", [e.id]))

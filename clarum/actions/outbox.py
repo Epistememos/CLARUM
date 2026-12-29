@@ -23,7 +23,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from .. import files
+from .. import files, lookups
 from ..config import DATA_DIR
 from ..deployment import registry
 from ..rulebook.reports import applies, render_case, render_run
@@ -122,6 +122,10 @@ def _cell(v) -> str:
 
 
 def _results_csv(rows: list[dict], results: list[dict]) -> str:
+    found = [r.get("looked_up", {}) for r in results]
+    rows = [{**row, **{i: n["value"] for i, n in f.items()}} for row, f in zip(rows, found, strict=True)]
+    if any(found):
+        rows = [{**row, "looked_up": lookups.in_words(f)} for row, f in zip(rows, found, strict=True)]
     columns = list(dict.fromkeys(c for r in rows for c in r))
     out = io.StringIO()
     w = csv.writer(out, lineterminator="\n")

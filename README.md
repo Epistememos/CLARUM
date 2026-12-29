@@ -112,8 +112,10 @@ flowchart TB
 
     subgraph run["2. Run it, with no model"]
         direction LR
+        lookups["<b>lookups</b><br/>facts from public<br/>web services"]
         deployment["<b>deployment</b><br/>checked, frozen versions<br/>and the local API"]
         actions["<b>actions</b><br/>outbox: a person confirms<br/>sends and sheet updates"]
+        lookups -->|facts| deployment
         deployment -->|results| actions
     end
 
@@ -125,6 +127,7 @@ flowchart TB
     end
 
     google(["Google Workspace"])
+    weather(["Weather services"])
 
     expert <--> ui
     ui --> write
@@ -132,12 +135,13 @@ flowchart TB
     rulebook -->|"compiled Python"| run
     rulebook --> share
     actions --> google
+    weather --> lookups
 
     classDef model fill:#dbe4ff,stroke:#3b5bdb,color:#111
     classDef code fill:#f4f4f1,stroke:#555,color:#111
     classDef core fill:#111,stroke:#111,color:#fff
     class livecall,interview,llm,ontology model
-    class ui,deployment,actions,export code
+    class ui,lookups,deployment,actions,export code
     class rulebook core
 ```
 
@@ -160,6 +164,7 @@ clarum/
     render.py       readable rulebook (Markdown)
     messages.py     message templates per result     reports.py   report templates per run or per case
     refs.py         which elements use which others
+    catalog.py      what an input can be looked up from, its settings and facts
   llm/              client.py: structured JSON, cost ledger, budget stop     prompts.py: system prompts and schemas
   interview/        session.py: the state of one interview     phases.py: every move from one phase to the next
     flow.py         where each answer goes
@@ -171,6 +176,7 @@ clarum/
   call/             live.py: the running call and its threads     audio.py: recording, cutting at pauses     whisper.py
     board.py        the transcript and the question cards     coach.py: what the model does     handover.py: call -> rulebook
     meaning.py      whether two questions ask the same
+  lookups/          taf.py: airport forecasts     forecast.py: general forecasts     web.py: reading a public web service
   deployment/       checks.py: what a version must pass     registry.py: frozen versions, going back, request log
                     serve.py: the local HTTP API (standard library only)     api.py: starting and stopping it
                     aip.py: a frozen version as a function for Palantir AIP
@@ -185,7 +191,7 @@ clarum/
 
 </details>
 
-A package imports only from those it builds on: `rulebook` from none, `deployment` only from `rulebook` (so nothing that
+A package imports only from those it builds on: `rulebook` from none, `deployment` only from `rulebook` and `lookups` (so nothing that
 runs in production can reach a model), `ui` from all. `tests/unit/test_architecture.py` checks it.
 
 The model has these elements: **inputs** (the input contract), **terms** (glossary), **derived values** (formulas),
@@ -230,6 +236,14 @@ approved regression test passes. Earlier versions are kept, so going back is one
 `python -m clarum.deployment.serve` on port 8600, listening on this computer only: `GET /workflows` lists what is live,
 `POST /workflows/<id>/run` takes one record (or `{"records": [...]}`) and returns the outcome, the reason, the
 computed values and the message to send. No model runs at request time, and every request is logged.
+
+Lookups: an input can be fetched instead of read from the row. Two sources exist: `taf`, the official airport forecast
+(aviationweather.gov, about a day ahead), and `forecast`, the general one (open-meteo.com, up to 16 days, free for
+non-commercial use). The interview proposes the source, and the checklist blocks until the expert confirms it with its
+settings: airport, duration, whether temporary weather counts. The facts are fetched just before the frozen code runs, so
+the code itself never goes online. The results table shows each fact and which forecast it came from. A value already in the row is
+kept. What cannot be found stays empty, and a rule that needs it escalates. A new source is one entry in
+`rulebook/catalog.py` and one function in `lookups/`. Weather results help planning; they do not replace a pilot's briefing.
 
 Palantir AIP: *use in palantir aip*, in the menu of a live workflow, downloads the deployed version as one Python file for a
 Foundry *Python functions* repository. Once you publish it there, AIP agents and AIP Logic can call it as a tool: the
@@ -333,4 +347,5 @@ The system prompts are cached.
   a program record what the computer plays). Speech recognition mishears names and numbers: read the transcript before building.
 - Coverage uses boundary sampling, not a solver, so "never fires" is a warning, not a proof.
 - Judgment steps escalate when run without a judge. An LLM judge with logging is the next step.
-- Lookups against reference tables (vendor lists, etc.) are not modelled yet.
+- Lookups cover two weather sources only; reference tables (vendor lists, etc.) are not modelled yet. The downloaded Python
+  code and the Palantir AIP function do not look anything up: they expect the facts in the record.

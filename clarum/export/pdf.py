@@ -5,6 +5,7 @@ from pathlib import Path
 
 from fpdf import FPDF
 
+from ..rulebook.catalog import describe
 from ..rulebook.ir import SYSTEM_OUTCOMES, Workflow
 from ..rulebook.render import POLICY_TEXT
 
@@ -71,6 +72,10 @@ def write_pdf(wf: Workflow, path: Path) -> Path:
     table(["Field", "Type", "Required", "Allowed values / unit", "Meaning", "Certainty"],
           [[i.id, i.type, "yes" if i.required else "no", ", ".join(i.allowed_values) or i.unit, i.description, i.certainty] for i in wf.inputs],
           (22, 12, 12, 30, 50, 14))
+
+    for i in wf.inputs:
+        if i.lookup:
+            p(f"{i.id} is looked up: {describe(i.lookup)}", size=9)
 
     h("2. Definitions")
     for t in wf.terms:

@@ -9,8 +9,9 @@ MAY_IMPORT = {
     "users": {"config", "files"},
     "rulebook": set(),  # no model call, no file: the rest is built on it
     "llm": {"config", "rulebook"},
-    "deployment": {"config", "files", "rulebook"},  # what runs in production never reaches a model
-    "actions": {"config", "files", "rulebook", "deployment"},
+    "lookups": {"rulebook"},  # the only layer that reads public web services
+    "deployment": {"config", "files", "rulebook", "lookups"},  # what runs in production never reaches a model
+    "actions": {"config", "files", "rulebook", "lookups", "deployment"},
     "interview": {"config", "rulebook", "llm"},
     "call": {"config", "files", "interview", "llm"},
     "storage": {"config", "files", "interview"},
@@ -18,7 +19,7 @@ MAY_IMPORT = {
     "export": {"config", "rulebook", "interview", "ontology", "storage"},
     "lifecycle": {"call", "interview", "deployment", "ontology", "storage"},
     "ui": {"call", "config", "rulebook", "llm", "interview", "deployment", "actions", "ontology", "export", "storage", "lifecycle",
-           "users"},
+           "lookups", "users"},
 }
 
 
