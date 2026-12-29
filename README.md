@@ -161,9 +161,11 @@ clarum/
     messages.py     message templates per result     reports.py   report templates per run or per case
     refs.py         which elements use which others
   llm/              client.py: structured JSON, cost ledger, budget stop     prompts.py: system prompts and schemas
-  interview/        session.py: the state of one interview     flow.py: where each answer goes
+  interview/        session.py: the state of one interview     phases.py: every move from one phase to the next
+    flow.py         where each answer goes
     interviewer.py  one turn of the model     context.py: what it is shown     traces.py: the steps in the chat
-    changes.py      the guardrails on every change     guard.py: PII masking, verbatim quotes, "no"
+    guardrails.py   who may change what, one check each     changes.py: apply, log, refuse or hold a change
+    guard.py        PII masking, verbatim quotes, "no"     numbers.py: the numbers an expert said
     collaboration.py  the experts on a workflow, passing a question on, settling disagreements
     suggestions.py  best practices     rounds.py: test rounds and review     templates.py: drafting and saving templates
   call/             live.py: the running call and its threads     audio.py: recording, cutting at pauses     whisper.py
@@ -258,8 +260,12 @@ Screenshots and a tour of every screen: [docs/screenshots](docs/screenshots/READ
   "inferred", which blocks completion until confirmed. A quote must be at least two words ("yes" proves nothing).
   "confirmed" is only accepted for ids that were the subject of the question the expert just answered, and not when
   the expert answered "no" and the element was left unchanged.
+- **No borrowed quotes.** Every number a stated rule uses must be one the expert said, in digits or words ("two months" covers 60
+  days), or one in the question they just answered. Otherwise the rule stays "inferred".
 - **No silent changes.** A stated or confirmed element cannot be modified or deleted unless the expert was just asked
-  about it, or just said so in their own words. Every change is in the changelog with before/after.
+  about it, or just said so in their own words. The same goes for the order of rules when the first match wins, for confirmed rules
+  inside a table that is deleted, and for which decision is final. An accepted best practice can add rules, never rewrite the
+  expert's. Every change is in the changelog with before/after.
 - **Column and result lock.** Inputs are the columns of the expert's data and outcomes are the results their systems
   receive, so a name the expert never wrote stays "inferred" until a question shows that exact name and the expert
   confirms it. No silent renames, no results the expert didn't list.

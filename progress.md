@@ -179,7 +179,7 @@ Not committed yet:
 
 From the 2026-12-10 review, most serious first.
 
-1. A best-practice suggestion is marked rejected when the model only asks a follow-up question, before the
+1. (fixed 2026-12-28) A best-practice suggestion is marked rejected when the model only asks a follow-up question, before the
    expert has decided (`interview/suggestions.py`).
 2. (fixed 2026-12-15) The regression suite could save an outcome the expert said was wrong.
 3. (fixed 2026-12-15) The quote check was weak, and "confirmed" was granted whatever the expert answered. Still
@@ -195,7 +195,7 @@ from `PRICES` is costed at the requested model's price.
 ## Next
 
 - Re-map the three rulebooks to the new categories, retake the two graph screenshots, update tour sections 5 and 6.
-- Fix issues 1 and 5.
+- Fix issue 5.
 - From the simulated expert test: enforce one question per turn; add a stricter expert and a second, unrelated rule set.
 - A demo mode for hosting: open on the finished demo sessions, live interviews only with the visitor's own key.
 - Run one real workflow with a real expert, and measure: turns needed, gaps the checks caught, whether the compiled
@@ -281,3 +281,19 @@ from `PRICES` is costed at the requested model's price.
 - Palantir AIP: a deployed version can be downloaded as a Foundry Python function (`deployment/aip.py`): the frozen code unchanged plus one
   typed function, which returns JSON text because the documentation does not say that a structured result is accepted. Tested with a
   stand-in for Foundry's `functions.api`, not in Foundry. Message templates and reports are not part of it.
+
+## 2026-12-28
+
+Refactor on the branch `refactor/building-blocks`, one commit per step. Layers, prompts and saved sessions stay as they were.
+
+- `files.py`: everything in `data/` is written whole and read with a retry. Hammered by three readers for 15 s, 165 saves worked and
+  none failed (before: 7 worked, 15 failed). Mapping a rulebook no longer erases what a colleague mapped meanwhile.
+- `interview/phases.py`: the only place a phase changes (it was 15 places in 6 files); a test keeps it so. Asking about a best practice no
+  longer counts as rejecting it. *Skip phase* goes from testing straight to done.
+- `interview/guardrails.py`: one table says what each source of changes may do, one method per check. Five gaps closed: an accepted best
+  practice could rewrite or re-label the expert's rules; the order of rules, the final decision, and confirmed rules inside a deleted
+  table could change silently; a rule could quote the expert and use a number they never said (`numbers.py`).
+- Test cases have a type (`Case`). One helper asks the model and shows the step. The checklist is one function per check: same result on
+  27 rulebooks, seven of them from saved sessions. The drawings are SVG files, byte for byte what the code drew.
+- Two simulated interviews with Haiku afterwards: see the results folder. No new check fired wrongly.
+- Not checked: a live call, Google, and the new guardrails with Opus.
