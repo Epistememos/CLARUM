@@ -1,9 +1,4 @@
-"""The state of one interview, and the checklist kept with it.
-
-Phases:
-  intake -> clarify -> best_practices -> testing -> test_review -> complete
-Any new expert message after "complete" reopens the workflow (clarify) and bumps the version.
-"""
+"""The state of one interview, and the checklist kept with it. How its phase changes: phases.py."""
 from __future__ import annotations
 
 import datetime as dt
@@ -67,6 +62,7 @@ class Suggestion(BaseModel):
     question: str = ""
     changes: list[dict] = Field(default_factory=list)
     status: Literal["pending", "accepted", "rejected", "modified"] = "pending"
+    discussed_from: int | None = None  # rulebook version when the expert first answered in their own words
 
 
 class Case(BaseModel):

@@ -10,6 +10,7 @@ from ..rulebook.ir import Rejection
 from .changes import apply_changes
 from .context import ask, model_json
 from .interviewer import interviewer_turn
+from .phases import move
 from .session import Question, Session, Suggestion, blocking_issues, refresh_analysis
 from .traces import trace_changes, trace_checks
 
@@ -50,45 +51,69 @@ def ask_suggestion(s: Session) -> None:
     s.say(text)
 
 
+def _reject(s: Session, sg: Suggestion, reason: str) -> None:
+    sg.status = "rejected"
+    s.workflow.rejected.append(Rejection(summary=sg.title, reason=reason, turn=s.turn))
+
+
+def _accept(s: Session, sg: Suggestion) -> None:
+    for c in sg.changes:  # say where it comes from, whatever the model wrote
+        try:
+            d = json.loads(c.get("data_json") or "{}")
+            d.setdefault("source", {})
+            d["source"].update({"origin": "best_practice", "url": d["source"].get("url") or sg.url, "quote": sg.title, "turn": s.turn})
+            c["data_json"] = json.dumps(d)
+        except (json.JSONDecodeError, AttributeError):
+            pass
+    n0, v0 = len(s.changelog), s.workflow.version
+    _, errors = apply_changes(s, sg.changes, {c.get("id", "") for c in sg.changes}, by="expert", mode="accept_suggestion")
+    sg.status = "accepted"
+    trace_changes(s, n0, v0)
+    refresh_analysis(s)
+    trace_checks(s)
+    s.say(f"Added: {sg.title}." + (f" Some parts could not be applied: {'; '.join(errors)}" if errors else ""), "system")
+
+
+def _discuss(s: Session, sg: Suggestion, text: str) -> bool:
+    """The expert answered in their own words. False while the model still has to ask what they mean."""
+    if sg.discussed_from is None:
+        sg.discussed_from = s.workflow.version
+    note = (f"The expert is answering best-practice suggestion '{sg.title}' ({sg.rationale}, source {sg.url}). "
+            f"Proposed changes were: {json.dumps(sg.changes)}. Apply it as the expert wants (certainty 'confirmed' "
+            f"for the targeted ids, source.origin 'best_practice', source.url set), or apply nothing if the expert "
+            f"rejects it. Do not ask a new question unless the expert's answer is unclear.")
+    interviewer_turn(s, text, note)
+    if s.workflow.version != sg.discussed_from:
+        sg.status = "modified"
+    elif s.question is None:
+        _reject(s, sg, text)
+    else:  # nothing decided: the answer to this question is about the same suggestion
+        q = s.question
+        q.kind, q.ref = "suggestion", str(s.suggestion_index)
+        q.options = [*q.options, *(o for o in ("Accept", "Reject") if o not in q.options)]
+        return False
+    return True
+
+
 def answer_suggestion(s: Session, text: str) -> None:
     sg = s.suggestions[s.suggestion_index]
     answer = text.strip().lower()
     if answer == "accept":
-        for c in sg.changes:  # make traceability explicit regardless of what the model wrote
-            try:
-                d = json.loads(c.get("data_json") or "{}")
-                d.setdefault("source", {})
-                d["source"].update({"origin": "best_practice", "url": d["source"].get("url") or sg.url, "quote": sg.title, "turn": s.turn})
-                c["data_json"] = json.dumps(d)
-            except (json.JSONDecodeError, AttributeError):
-                pass
-        n0, v0 = len(s.changelog), s.workflow.version
-        _, errors = apply_changes(s, sg.changes, {c.get("id", "") for c in sg.changes}, by="expert", mode="accept_suggestion")
-        sg.status = "accepted"
-        trace_changes(s, n0, v0)
-        refresh_analysis(s)
-        trace_checks(s)
-        s.say(f"Added: {sg.title}." + (f" Some parts could not be applied: {'; '.join(errors)}" if errors else ""), "system")
+        _accept(s, sg)
     elif answer in ("reject", "not applicable here"):
-        sg.status = "rejected"
-        s.workflow.rejected.append(Rejection(summary=sg.title, reason=text, turn=s.turn))
+        _reject(s, sg, text)
         s.say(f"Noted: '{sg.title}' is not part of this workflow.", "system")
-    else:  # free-text answer: accept with modifications, or a reasoned rejection
-        sg.status = "modified"
-        note = (f"The expert is answering best-practice suggestion '{sg.title}' ({sg.rationale}, source {sg.url}). "
-                f"Proposed changes were: {json.dumps(sg.changes)}. Apply it as the expert wants (certainty 'confirmed' "
-                f"for the targeted ids, source.origin 'best_practice', source.url set), or apply nothing if the expert "
-                f"rejects it. Do not ask a new question unless the expert's answer is unclear.")
-        before = s.workflow.version
-        interviewer_turn(s, text, note)
-        if s.workflow.version == before:
-            sg.status = "rejected"
-            s.workflow.rejected.append(Rejection(summary=sg.title, reason=text, turn=s.turn))
-        if s.question is not None:  # the model needs a clarification; the queue resumes afterwards
+    else:
+        if not _discuss(s, sg, text):
+            return
+        if s.question is not None:  # decided, but the model asks about something else: the queue resumes after it
             s.suggestion_index += 1
             return
-
     s.suggestion_index += 1
+    next_suggestion(s)
+
+
+def next_suggestion(s: Session) -> None:
     if s.suggestion_index < len(s.suggestions):
         ask_suggestion(s)
     else:
@@ -99,9 +124,9 @@ def after_suggestions(s: Session) -> None:
     s.question = None
     refresh_analysis(s)
     if blocking_issues(s):
-        s.phase = "clarify"
+        move(s, "reopened")
         interviewer_turn(s, "", "Best-practice review is finished. Resolve the remaining blocking checklist issues with the expert.")
     else:
-        s.phase = "testing"
+        move(s, "practices_done")
         s.say("Rulebook ready for testing. Next: an independent model will read only the rulebook and write test cases "
               "(including trick cases); I will compare its predictions with the compiled code.", "system")

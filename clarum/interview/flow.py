@@ -3,9 +3,10 @@ from __future__ import annotations
 
 from . import guard
 from .interviewer import interviewer_turn
+from .phases import move
 from .rounds import answer_review, ask_next_review
 from .session import Message, Session
-from .suggestions import after_suggestions, answer_suggestion, ask_suggestion
+from .suggestions import answer_suggestion, next_suggestion
 
 
 def handle_expert_message(s: Session, text: str) -> None:
@@ -18,7 +19,7 @@ def handle_expert_message(s: Session, text: str) -> None:
     s.transcript.append(Message(role="expert", text=text, turn=s.turn, author=s.speaker))
 
     if s.phase == "complete":
-        s.phase = "clarify"
+        move(s, "reopened")
         s.say("Reopening the workflow: the next approved version will replace the current one.", "system")
 
     q = s.question
@@ -30,22 +31,6 @@ def handle_expert_message(s: Session, text: str) -> None:
         interviewer_turn(s, text)
         # a clarification inside a queue is answered: resume the queue
         if s.question is None and s.phase == "best_practices" and s.suggestions:
-            if s.suggestion_index < len(s.suggestions):
-                ask_suggestion(s)
-            else:
-                after_suggestions(s)
+            next_suggestion(s)
         elif s.question is None and s.phase == "test_review":
             ask_next_review(s)
-
-
-def skip_phase(s: Session) -> None:
-    """Manual override from the UI (the expert decides to move on)."""
-    order = ["intake", "clarify", "best_practices", "testing", "test_review", "complete"]
-    if s.phase in ("intake", "clarify"):
-        s.phase = "best_practices"
-    elif s.phase == "best_practices":
-        s.phase = "testing"
-    elif s.phase in ("testing", "test_review"):
-        s.phase = order[min(order.index(s.phase) + 1, len(order) - 1)]
-    s.question = None
-    s.say(f"Moved to phase '{s.phase}' at the expert's request.", "system")

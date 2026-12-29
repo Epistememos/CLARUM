@@ -6,6 +6,7 @@ from ..interview import CallRef, Session
 from ..interview.context import make_llm
 from ..interview.guard import mask_pii
 from ..interview.interviewer import interviewer_turn
+from ..interview.phases import move
 from ..interview.session import Message
 from . import coach
 from .board import Call, Line, clock, save, words
@@ -86,7 +87,8 @@ def _step(s: Session, call: Call, part: list[Line], k: int, last: bool, ended: b
     before = f"\n<said_just_before>\n{mask(coach.written(earlier, mask=False))}\n</said_just_before>" if earlier else ""
     was = s.model_copy(deep=True)
     s.turn += 1
-    s.phase, s.question = "clarify", None
+    move(s, "reopened")
+    s.question = None
     s.transcript.append(Message(role="expert", text=said, turn=s.turn, author=s.speaker))
     try:
         interviewer_turn(s, said, NOTE.format(k=k, last=order, before=before, talk=mask(coach.written(part, mask=False))))
@@ -100,6 +102,6 @@ def _step(s: Session, call: Call, part: list[Line], k: int, last: bool, ended: b
             s.transcript.pop()
         s.question = None
     if not (last and ended) and s.phase != "clarify":  # nothing is open for the moment, but the expert has not finished
-        s.phase = "clarify"
+        move(s, "reopened")
         if s.transcript[-1].role == "system":
             s.transcript.pop()

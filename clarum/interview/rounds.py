@@ -21,6 +21,7 @@ from ..rulebook.render import rulebook_markdown
 from . import guard
 from .context import ask, dialogue, model_json
 from .interviewer import interviewer_turn
+from .phases import move
 from .session import Case, Question, Session, TestRun, refresh_analysis
 
 
@@ -113,10 +114,10 @@ def run_test_round(s: Session) -> None:
     s.say(f"Test round {n}: {len(cases)} cases, {len(cases) - len(s.review_queue)} agreed, {len(s.review_queue)} to review with you. "
           f"{summary}", "system")
     if s.review_queue:
-        s.phase = "test_review"
+        move(s, "cases_to_review")
         ask_next_review(s)
     else:
-        s.phase = "testing"
+        move(s, "cases_agreed")
         s.say("All cases agree. Review the round in the Tests tab and approve it to make it the regression suite.", "system")
 
 
@@ -156,7 +157,7 @@ def ask_next_review(s: Session) -> None:
     rerun(s)
     if _reopen_mismatches(s):
         return
-    s.phase = "testing"
+    move(s, "cases_agreed")
     s.say("Review finished and all cases were re-run on the updated code. Check the Tests tab, then approve the round "
           "(or run another round).", "system")
 
@@ -182,7 +183,7 @@ def _reopen_mismatches(s: Session) -> int:
         c.review, c.still_wrong = "open", True
     if wrong:
         s.review_queue = [c.name for c in wrong]
-        s.phase = "test_review"
+        move(s, "cases_to_review")
         s.trace("check", "compare with your answers", [f"{c.name}: code says {c.actual_outcome}, you said "
                                                        f"{c.expected_by_expert}" for c in wrong[:5]])
         s.say(f"{len(wrong)} case(s) still do not give the result you said. I will ask about each again.", "system")
@@ -245,7 +246,7 @@ def approve_round(s: Session) -> bool:
     s.trace("action", "save regression suite", [f"{len(tests)} tests · model v{s.workflow.version}"])
     s.question = None
     s.review_queue = []
-    s.phase = "complete"
+    move(s, "approved")
     refresh_analysis(s)
     _, untested = coverage_of(s, run.cases)
     msg = f"Approved: {len(tests)} regression tests saved with model version {s.workflow.version}."

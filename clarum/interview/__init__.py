@@ -4,7 +4,8 @@ What the rest of the app uses is listed here; the modules import one another dir
 """
 from .changes import apply_changes
 from .collaboration import add_expert, deciders, differences, pass_question, remove_expert, settle, waiting_for, withdraw
-from .flow import handle_expert_message, skip_phase
+from .flow import handle_expert_message
+from .phases import skip_phase
 from .rounds import approve_round, coverage_of, rerun, run_test_round
 from .session import CallRef, Case, ChangeLog, Expert, Message, Question, Session, TestRun, blocking_issues, refresh_analysis
 from .suggestions import start_best_practices

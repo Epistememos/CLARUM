@@ -9,13 +9,13 @@ from .call import board, coach, handover
 from .call.live import Draft
 from .deployment import registry
 from .deployment.checks import Checks
+from .interview.phases import INTERVIEWING, move
 from .interview.session import Session, blocking_issues, refresh_analysis
 from .ontology import store as ontology
 
 PHASES = ["intake", "clarify", "best_practices", "testing", "complete"]
 PHASE_LABEL = {"intake": "describe", "clarify": "clarify", "best_practices": "best practices",
                "testing": "test", "test_review": "test", "complete": "done"}
-INTERVIEWING = ("intake", "clarify", "best_practices")  # the rulebook is still being written
 
 
 @dataclass(frozen=True)
@@ -88,7 +88,8 @@ def reopen_for_open_items(s: Session) -> int:
     n = len(blocking_issues(s))
     if n:
         if s.phase not in INTERVIEWING:
-            s.phase, s.question = "clarify", None
+            move(s, "reopened")
+            s.question = None
         s.say(f"{n} item(s) are open in the checklist (see the checklist tab). Send any message, "
               "for example \"continue\", and I will ask about them one at a time.", "system")
     return n

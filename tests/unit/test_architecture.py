@@ -46,3 +46,13 @@ def test_no_import_of_our_own_is_hidden_in_a_function():
               for fn in ast.walk(ast.parse(path.read_text(encoding="utf-8"))) if isinstance(fn, ast.FunctionDef)
               for node in ast.walk(fn) if isinstance(node, ast.ImportFrom) and node.level]
     assert not hidden, hidden
+
+
+def test_only_phases_py_changes_the_phase():
+    def targets(node):
+        for t in node.targets if isinstance(node, ast.Assign) else []:
+            yield from t.elts if isinstance(t, ast.Tuple) else [t]
+
+    where = {path.name for path in ROOT.rglob("*.py") for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+             for t in targets(node) if isinstance(t, ast.Attribute) and t.attr == "phase"}
+    assert where == {"phases.py"}

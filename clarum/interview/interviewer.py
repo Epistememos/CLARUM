@@ -4,6 +4,7 @@ from __future__ import annotations
 from ..llm import prompts
 from .changes import apply_changes
 from .context import ask, interviewer_message
+from .phases import move
 from .session import Question, Session, blocking_issues, refresh_analysis
 from .traces import trace_changes, trace_checks
 
@@ -40,10 +41,9 @@ def interviewer_turn(s: Session, expert_text: str, note: str = "") -> None:
     else:
         s.question = None
 
-    if s.phase in ("intake", "clarify"):
-        s.phase = "clarify"
-        if not blocking_issues(s) and (out.get("phase_signal") == "core_complete" or s.question is None):
-            s.question = None
-            s.phase = "best_practices"
-            s.say("The core rulebook is complete: no gaps, overlaps or unconfirmed rules remain. "
-                  "Next step: I can look for general best practices you did not mention (web search).", "system")
+    move(s, "expert_spoke")
+    nothing_left = out.get("phase_signal") == "core_complete" or s.question is None
+    if nothing_left and not blocking_issues(s) and move(s, "core_complete"):  # the model alone cannot end it
+        s.question = None
+        s.say("The core rulebook is complete: no gaps, overlaps or unconfirmed rules remain. "
+              "Next step: I can look for general best practices you did not mention (web search).", "system")
