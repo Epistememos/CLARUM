@@ -126,7 +126,9 @@ CATALOG: dict[str, Source] = {
          "precipitation_chance": Fact("decimal", "highest chance of precipitation, percent"),
          "low_cloud_percent": Fact("decimal", "most sky covered by low cloud, percent"),
          "temperature_c": Fact("decimal", "lowest temperature, degrees Celsius"),
-         "thunderstorm": Fact("boolean", "a thunderstorm is forecast")}),
+         "thunderstorm": Fact("boolean", "a thunderstorm is forecast"),
+         "daylight": Fact("boolean", "the whole time is between sunrise and sunset"),
+         "minutes_before_sunset": Fact("decimal", "minutes left between the end and sunset; negative when it ends after sunset")}),
 }
 
 

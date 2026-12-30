@@ -136,10 +136,14 @@ def test_blowing_snow_is_not_falling_snow_and_no_ceiling_passes_every_limit():
 def test_the_general_forecast_takes_the_worst_hour_and_knows_how_far_it_reaches():
     hours = [f"2026-12-30T{h:02}:00" for h in range(24)]
     service.answers["forecast"] = {"hourly": {"time": hours, **{n: [5] * 24 for n, _, _ in lookups.forecast.FACTS.values()},
-                                              "wind_speed_10m": list(range(24)), "cloud_cover_low": [None] * 24}}
+                                              "wind_speed_10m": list(range(24)), "cloud_cover_low": [None] * 24},
+                                   "daily": {"time": ["2026-12-30"], "sunrise": ["2026-12-30T07:35"], "sunset": ["2026-12-30T16:20"]}}
     settings = {"latitude": 45.5, "longitude": -73.2, "time": dt.time(9, 30), "hours": 1.0, "timezone": catalog.ZoneInfo("America/Toronto")}
     f = lookups.forecast.read({**settings, "date": dt.date(2026, 12, 30)}).facts
     assert f["covers_flight"] and f["wind_kt"] == 11 and f["low_cloud_percent"] is None  # 09:00 to 11:00
+    sun = lambda h, m: [lookups.forecast.read({**settings, "date": dt.date(2026, 12, 30), "time": dt.time(h, m)}).facts[n]  # noqa: E731
+                        for n in ("daylight", "minutes_before_sunset")]
+    assert [sun(7, 34), sun(7, 35), sun(15, 20), sun(15, 21)] == [[False, 466], [True, 465], [True, 0], [False, -1]]
     assert lookups.forecast.read({**settings, "date": dt.date(2026, 12, 31)}).facts == {"covers_flight": False}
 
 

@@ -22,8 +22,9 @@ FACTS = {  # fact -> its name there, the worst of the hours, how to write it
 
 def read(settings: dict) -> Answer:
     start, end = window(settings)
-    data = get_json(URL, latitude=settings["latitude"], longitude=settings["longitude"], timezone=settings["timezone"].key,
-                    hourly=",".join(name for name, _, _ in FACTS.values()), wind_speed_unit="kn", forecast_days=16)["hourly"]
+    answer = get_json(URL, latitude=settings["latitude"], longitude=settings["longitude"], timezone=settings["timezone"].key,
+                    hourly=",".join(name for name, _, _ in FACTS.values()), daily="sunrise,sunset", wind_speed_unit="kn", forecast_days=16)
+    data = answer["hourly"]
     at = {t: k for k, t in enumerate(data["time"])}
     hours = _hours(start, end)
     out = Answer(f"open-meteo forecast read {dt.datetime.now(dt.timezone.utc):%Y-%m-%d %H:%M}Z", {"covers_flight": all(h in at for h in hours)})
@@ -33,7 +34,17 @@ def read(settings: dict) -> Answer:
     for fact, (name, worst, write) in FACTS.items():
         values = [data[name][at[h]] for h in hours]
         out.facts[fact] = None if None in values else write(worst(values))
-    return out
+    return Answer(out.origin, out.facts | _sun(answer["daily"], start, end), out.missing)
+
+
+def _sun(daily: dict, start: dt.datetime, end: dt.datetime) -> dict:
+    """The service writes sunrise and sunset in local time, as start and end are."""
+    day = daily["time"].index(start.date().isoformat())
+    if not (daily["sunrise"][day] and daily["sunset"][day]):
+        return {}
+    rise, sets = (dt.datetime.fromisoformat(daily[n][day]) for n in ("sunrise", "sunset"))
+    start, end = start.replace(tzinfo=None), end.replace(tzinfo=None)
+    return {"daylight": rise <= start and end <= sets, "minutes_before_sunset": round((sets - end).total_seconds() / 60)}
 
 
 def _hours(start: dt.datetime, end: dt.datetime) -> list[str]:

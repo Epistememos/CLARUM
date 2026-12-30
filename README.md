@@ -245,6 +245,9 @@ the code itself never goes online. The results table shows each fact and which f
 kept. What cannot be found stays empty, and a rule that needs it escalates. A new source is one entry in
 `rulebook/catalog.py` and one function in `lookups/`. Weather results help planning; they do not replace a pilot's briefing.
 
+A rulebook judges cases, it does not invent them. `examples/flights/slots.py` shows how to suggest dates: it lists a pilot's free
+slots for each group, a deployed rulebook judges every one on weather and daylight, then it picks offers that do not overlap.
+
 Palantir AIP: *use in palantir aip*, in the menu of a live workflow, downloads the deployed version as one Python file for a
 Foundry *Python functions* repository. Once you publish it there, AIP agents and AIP Logic can call it as a tool: the
 agent collects the facts, the rulebook decides. CLARUM does not connect to Foundry itself. Built from Palantir's

@@ -308,3 +308,5 @@ Refactor on the branch `refactor/building-blocks`, one commit per step. Layers, 
 - Tried with the real services and an interview with Haiku ($0.01, my answers): it proposed the TAF by itself and asked whether
   temporary weather counts and for how long. Five rows gave the expected results.
 - Not checked: the whole path in the browser, a Google Sheet with lookups, an interview about the 16-day forecast, Opus.
+- Suggesting dates: `examples/flights/slots.py` lists the slots and picks the offers, the rulebook judges in between. The 16-day
+  forecast now also says whether a flight is in daylight. Tried on 504 rows with the real forecast and example limits, 2 s.
